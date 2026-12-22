@@ -35,3 +35,63 @@ shared one-slot likelihood; they do not provide an interval proof or
 an independent likelihood derivation. The WP8 holdout stays closed.
 
 **Freeze checkpoint:** no WP11aq sampler job has run at this commit.
+
+## Linux launcher
+
+Use a dedicated checkout with Python 3.10+ and the core dependencies installed
+(`python -m pip install -e .`). Keep the same checkout, machine and environment
+throughout the comparison. From the repository root, first inspect the inputs
+and the existing checkpoint prefix without starting a sampler or aggregating.
+
+```bash
+python scripts/run_wp11aq.py --check
+```
+
+To start or resume, use the same command each time.
+
+```bash
+python scripts/run_wp11aq.py
+```
+
+For a limited allocation, `python scripts/run_wp11aq.py --max-jobs 2` runs at
+most two **new** jobs. It pauses between jobs and still aggregates if all 24
+are complete. Ctrl+C interrupts the current process. On restart, the first
+unfinished job starts from scratch. Save progress at job boundaries only.
+
+The launcher verifies the canonical JSON from `--case protocol` (sorted keys,
+compact separators) against the digest from commit `12bf9dec`. It sets
+`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and
+`NUMEXPR_NUM_THREADS` to 1 before each child starts. The existing `run` command
+owns the 750 s process CPU limit. The launcher waits for each child, then asks
+`next` to validate all saved checkpoints before continuing. A Linux advisory
+lock prevents concurrent launchers in this checkout. Do not mix in manual
+jobs. The lock is released automatically when the processes exit.
+
+Keep `results/wp11aq_bound_cohort_runs/` intact. Only the 24 prescribed jobs
+may write JSON there. Never delete or edit a checkpoint to force a retry.
+A failed sampler command, including a CPU limit signal, leaves a `.STOP`
+marker that blocks further launches. Inspect the error and preserve the
+directory for review. Operator interrupts (SIGINT, SIGTERM, SIGHUP) are
+resumable. Invalid inputs or checkpoints stop validation on every attempt
+until the original frozen state is restored.
+
+After all 24 checkpoints validate, `aggregate` produces
+`results/wp11aq_bound_cohort_comparison.json`. Its sibling Markdown report
+`results/wp11aq_bound_cohort_comparison.md` lists the official gates, case
+medians, per-seed CPU ratios, simultaneous modes and pooled counts. Repeating
+the command checks the aggregate and regenerates the report without sampling.
+A completed comparison leaves WP8 closed regardless of the verdict.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Check succeeded, planned pause, or completed comparison passed |
+| 1 | Launcher, validation or child process error |
+| 2 | Completed comparison failed its gate, or invalid CLI arguments |
+| 130 | Keyboard interrupt |
+
+Run the orchestration tests without sampling. They substitute synthetic
+checkpoints and exercise the evaluator in temporary directories.
+
+```bash
+python -m unittest discover -s tests -p 'test_run_wp11aq.py' -v
+```

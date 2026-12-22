@@ -18,7 +18,7 @@ plausible, and how much confidence should each receive?
 |---|---|
 | **Modeling localization uncertainty avoids severe overconfidence.** | On **3,136 paired synthetic cases**, reference-path inclusion at 95% nominal credible mass rises from **35.52% to 99.01%** with an explicit Gaussian observation likelihood. The latter is conservative on this frozen simulator, rather than universal calibration. [Benchmark and limits](docs/wp2_localization_likelihood.md). |
 | **A posterior-sampling baseline is validated on small problems.** | Collapsed annealed sequential Monte Carlo (SMC) passes **9/9 primary runs**. Across a **196-case** fixed-cardinality map, total variation, Jensen–Shannon divergence, and finite-sample-calibrated credible-set recall pass in every case; each covers **>98.80%** of exact posterior mass. [Protocol and results](docs/smc_matern_calibration.md). |
-| **Crowded tracking remains the research frontier.** | Birth/death, missed-detection, and clutter extensions have small exact-target checks, but reliable sampling on crowded four-slot/eight-frame cases is unresolved. Three numerical full-joint reference targets now support a frozen **24-run** control/candidate comparison; a completed gate decision is not yet recorded. [Reference targets](docs/wp11ap_positive_joint_cohort.md) · [Comparison protocol](docs/wp11aq_bound_cohort_comparison.md). |
+| **Crowded tracking on synthetic development scenes.** | The whole-slot update passed all three scene checks and both pooled criteria. Across 12 matched seeds in three four-slot, eight-frame scenes, full-joint TV improved in **12/12** pairs and **12/12** candidate runs met the simultaneous mode limits. WP8 stays closed. [Results](docs/tracking_results.md) · [Frozen decision](results/wp11aq_bound_cohort_comparison.md). |
 
 The repository name reflects its Schrödinger-bridge research direction. The
 validated SMC baseline is a Bayesian sampler; it is not itself a learned
@@ -29,6 +29,12 @@ diffusion model. Bridge-based experiments are documented separately.
 *Illustrative synthetic crossing, in arbitrary units: a single assignment hides
 alternatives that the posterior can retain with explicit probability weights.
 See the [controlled-crossing results](docs/initial_results.md).*
+
+## Crowded-scene results
+
+![Full-joint TV for 12 matched pairs and marginal bubble counts](results/wp11aq_comparison.png)
+
+Each segment connects control (red square) and whole-slot candidate (green circle). The lower panels show four-seed means for a single marginal. The full decision also checks joint cells, clutter events, mode weights, regression and CPU cost. [All 24 checkpoints](results/wp11aq_bound_cohort_runs/) · [Hungarian, exact, SMC and bridge comparison](docs/tracking_results.md#two-bubble-crossing).
 
 ## Approach
 

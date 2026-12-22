@@ -962,12 +962,11 @@ is frozen before sampler inference; the WP8 holdout remains closed.
 
 - [x] Bind the exact WP11ap manifest, observations, screens and references
   to the previously frozen WP11al rule in an executable runner
-- [ ] Run all 24 jobs and decide the three case and pooled gates
+- [x] Run all 24 jobs and decide the three case and pooled gates
 
 The WP11al rule and WP11ap manifest hashes are pinned in the runner.
-Its first permitted job is the 18-detection control at seed 1800.
-No WP11aq sampler job has run at this freeze checkpoint. The WP8
-holdout remains closed. See `wp11aq_bound_cohort_comparison.md`.
+The whole-slot update passed all three scene checks and both pooled criteria. Across 12 matched seeds in three four-slot, eight-frame scenes, full-joint TV improved in **12/12** pairs and **12/12** candidate runs met the simultaneous mode limits. WP8 stays closed.
+See [frozen protocol](wp11aq_bound_cohort_comparison.md) and [results](tracking_results.md).
 
 ## WP12 — Open in-vivo trajectories
 
@@ -984,5 +983,3 @@ holdout remains closed. See `wp11aq_bound_cohort_comparison.md`.
 
 Raw-IQ inference is intentionally outside the critical path of the first
 localization-level paper.
-
-
