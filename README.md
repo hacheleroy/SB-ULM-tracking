@@ -1,55 +1,39 @@
-# SB–ULM tracking
+# SB-ULM tracking
 
-**Physics-informed posterior sampling for uncertain microbubble trajectories.**
+**When two microbubbles cross, how can we tell which is which?**
 
-Research prototypes for ultrasound localization microscopy (ULM): when noisy
-detections cross, disappear, or compete with clutter, which trajectories remain
-plausible, and how much confidence should each receive?
+Ultrasound localization microscopy (ULM) maps tiny blood vessels by following microbubbles through a sequence of ultrasound images. Each frame gives us an estimate of where the bubbles are. It doesn't tell us which dot belongs to which bubble.
 
-> [!WARNING]
-> **Research software under active development.**
-> Interfaces and experimental protocols may change. Results currently concern
-> controlled synthetic benchmarks; crowded-scene scalability and in-vivo
-> validation remain open. This is not a validated clinical tracking system.
+This project assigns a probability to each way of connecting the dots. That helps us see when the same observations support more than one explanation.
 
-## Main findings
+## A crossing with two plausible answers
 
-| Finding | Evidence and scope |
-|---|---|
-| **Modeling localization uncertainty avoids severe overconfidence.** | On **3,136 paired synthetic cases**, reference-path inclusion at 95% nominal credible mass rises from **35.52% to 99.01%** with an explicit Gaussian observation likelihood. The latter is conservative on this frozen simulator, rather than universal calibration. [Benchmark and limits](docs/wp2_localization_likelihood.md). |
-| **A posterior-sampling baseline is validated on small problems.** | Collapsed annealed sequential Monte Carlo (SMC) passes **9/9 primary runs**. Across a **196-case** fixed-cardinality map, total variation, Jensen–Shannon divergence, and finite-sample-calibrated credible-set recall pass in every case; each covers **>98.80%** of exact posterior mass. [Protocol and results](docs/smc_matern_calibration.md). |
-| **Crowded tracking on synthetic development scenes.** | The whole-slot update passed all three scene checks and both pooled criteria. Across 12 matched seeds in three four-slot, eight-frame scenes, full-joint TV improved in **12/12** pairs and **12/12** candidate runs met the simultaneous mode limits. WP8 stays closed. [Results](docs/tracking_results.md) · [Frozen decision](results/wp11aq_bound_cohort_comparison.md). |
+![Two bubbles travel along perpendicular paths. The two leading explanations swap the dots nearest the crossing.](results/crossing_example.png)
 
-The repository name reflects its Schrödinger-bridge research direction. The
-validated SMC baseline is a Bayesian sampler; it is not itself a learned
-diffusion model. Bridge-based experiments are documented separately.
+On the left, the lines show the simulated paths and the dots show the noisy measurements. In the middle, each tracking method picks one answer. On the right, the solid and dashed lines show the two most likely answers.
 
-![Synthetic crossing: noisy detections, deterministic assignments, and two leading posterior hypotheses](results/crossing_example.png)
+**The two answers differ only in frame five.** At the crossing, they swap which dot belongs to which bubble. The model gives the two assignments probabilities of **52% and 48%**. Picking the more likely one would hide how close the call was.
 
-*Illustrative synthetic crossing, in arbitrary units: a single assignment hides
-alternatives that the posterior can retain with explicit probability weights.
-See the [controlled-crossing results](docs/initial_results.md).*
+## How well does it work?
 
-## Crowded-scene results
+We simulated the same nine-frame crossing 32 times, adding fresh measurement noise each time. The first frame gives each bubble a label. For the remaining eight frames, we counted how often each detection kept the correct label.
 
-![Full-joint TV for 12 matched pairs and marginal bubble counts](results/wp11aq_comparison.png)
+| How the tracker connects detections | Correctly labelled detections |
+|---|---:|
+| Match by position alone | 46.9% |
+| Predict the next position assuming constant velocity | 89.8% |
+| Pick the most likely assignment across all nine frames | **95.3%** |
 
-Each segment connects control (red square) and whole-slot candidate (green circle). The lower panels show four-seed means for a single marginal. The full decision also checks joint cells, clutter events, mode weights, regression and CPU cost. [All 24 checkpoints](results/wp11aq_bound_cohort_runs/) · [Hungarian, exact, SMC and bridge comparison](docs/tracking_results.md#two-bubble-crossing).
+How often did we keep the correct track for the **entire sequence**? We ranked the possible assignments and kept enough to reach 95% of the total probability. This shortlist averaged just over two assignments and included the correct one in **all 32 simulations**.
 
-## Approach
+[Crossing results](docs/initial_results.md) · [Summary data](results/crossing_summary.json)
 
-- **Physical priors:** Gaussian-process trajectory models, including a
-  velocity-calibrated Matérn prior in physical ULM units.
-- **Unordered observations:** a Gaussian localization likelihood with a tested,
-  differentiable set potential; extensions for missed detections and clutter.
-- **Posterior inference:** exact enumeration for small reference problems,
-  annealed SMC, and reversible association/existence moves.
-- **Reproducible evaluation:** Hungarian tracking baselines, exact-target
-  comparisons, uncertainty diagnostics, frozen protocols, and recorded failures.
+> [!IMPORTANT]
+> **Research software under active development.** All results here come from simulations. Performance on real recordings and larger, crowded scenes remains an open question. This software has not been clinically validated.
 
-## Quick start
+## Try it yourself
 
-Python **3.10+**. The core demo runs on CPU with NumPy, SciPy, and Matplotlib.
+The demo runs on a CPU with Python 3.10 or later. These commands use Bash on macOS or Linux.
 
 ```bash
 git clone https://github.com/hacheleroy/SB-ULM-tracking.git
@@ -60,44 +44,46 @@ python -m pip install -e ".[dev]"
 python -m sbulm.experiment --output-dir results/demo
 ```
 
-This writes a crossing figure and a JSON summary for 32 synthetic seeds.
-The demo uses an exactly enumerable association posterior; it does not train
-a neural network or reproduce the full SMC calibration study.
+Open `results/demo/crossing_example.png` to see the crossing above. The file `results/demo/crossing_summary.json` summarizes the 32 simulations.
 
-Run the core checks:
+<details>
+<summary>Run the core tests</summary>
 
 ```bash
 python -m pytest tests/test_simulation.py tests/test_inference.py \
   tests/test_calibration.py tests/test_localization.py tests/test_smc.py
 ```
 
-The optional `tsbm` extra is only needed for the separate TSBM integration.
+[Source code](src/sbulm/) · [Tests](tests/)
 
-## Explore the code and research
+</details>
 
-| Entry point | Purpose |
-|---|---|
-| [`src/sbulm/`](src/sbulm/) | Simulation, physical priors, likelihoods, inference, and diagnostics |
-| [`tests/`](tests/) | Numerical identities, invariant moves, and small exact-target checks |
-| [`results/`](results/) | Recorded synthetic benchmark summaries and figures |
-| [Scientific roadmap](docs/roadmap.md) | Work packages, decision gates, and unresolved questions |
+## Beyond the demo
 
-Selected reading:
+<details>
+<summary>How do we estimate probabilities when there are more possibilities?</summary>
 
-- [SMC calibration](docs/smc_matern_calibration.md) and
-  [birth/death model](docs/wp4_birth_death_slots.md).
-- [Generalization boundary](docs/wp8_generalization.md) and
-  [current crowded-case protocol](docs/wp11aq_bound_cohort_comparison.md).
-- [Smooth-SB integration](docs/smooth_sb_integration.md) and
-  [TSBM comparison](docs/tsbm_wp2_integration.md), including negative results.
-- [Earlier research log](docs/research_log.md), preserved from the previous
-  README; later developments are documented in the work-package notes.
+With two detections in each frame, there are two ways to assign them to two bubbles. Once the first frame fixes the labels, eight frames remain. The demo can score all 2⁸ = 256 assignments using a model of motion and measurement error. The resulting probabilities form the *posterior distribution*.
+
+As the number of possibilities grows, we use sequential Monte Carlo (SMC) to sample from this distribution. We check the sampler against exact probabilities on small problems. It passed all nine primary runs. In [196 additional cases](docs/smc_matern_calibration.md), the assignments it found accounted for more than 98.8% of the exact probability in every case.
+
+**SB** stands for *Schrödinger bridge*. This is a separate research direction. The demo and the SMC sampler run without training a neural network. See the [Smooth-SB integration](docs/smooth_sb_integration.md) and [bridge experiments and limitations](docs/tsbm_wp2_integration.md). The TSBM experiments use the optional `tsbm` dependencies.
+
+</details>
+
+<details>
+<summary>What happens when positions are noisy or scenes get crowded?</summary>
+
+**Noisy positions.** Across 3,136 paired simulations, treating measured positions as exact put the correct assignment in the model’s 95% credible set only 35.5% of the time. Accounting for measurement error raised that figure to 99.0%. The model was conservative on this simulator. [Localization study](docs/wp2_localization_likelihood.md)
+
+**Crowded scenes.** Bubbles can [appear or disappear](docs/wp4_birth_death_slots.md), and some detections are false alarms. Letting the sampler revise a bubble’s entire track at once improved agreement with the reference in all 12 paired comparisons across three scenes. This test measures probabilities for counts of bubbles and false alarms. It cannot establish the accuracy of individual tracks. This comparison kept the [WP8 validation set](docs/wp8_generalization.md) closed.
+
+[Results and figures](docs/tracking_results.md) · [Evaluation protocol](docs/wp11aq_bound_cohort_comparison.md) · [All 24 runs](results/wp11aq_bound_cohort_runs/) · [Decision criteria](results/wp11aq_bound_cohort_comparison.md)
+
+</details>
+
+[Research roadmap](docs/roadmap.md) · [Research log](docs/research_log.md) · [All results](results/)
 
 ## Data and licence
 
-The benchmark outputs are synthetic. Third-party datasets and implementations
-are referenced externally; their licences and usage conditions are listed in
-[resources and provenance](docs/resources.md).
-
-Original repository code is available under the [MIT licence](LICENSE).
-Third-party resources retain their own licences.
+The original code is available under the [MIT licence](LICENSE). Third-party datasets and software retain their own [licences and usage conditions](docs/resources.md).
