@@ -31,6 +31,12 @@ How often did we keep the correct track for the **entire sequence**? We ranked t
 > [!IMPORTANT]
 > **Research software under active development.** All results here come from simulations. Performance on real recordings and larger, crowded scenes remains an open question. This software has not been clinically validated.
 
+## Can a tracker learn to look ahead?
+
+On 512 new simulated crossings, a [learned proposal](docs/learned_proposal.md) reduced the average distance to the exact path distribution from **0.054 to 0.026** in total variation compared with looking one frame ahead. It combines evidence from the next three frames with four fitted weights. Jointly evaluating all three future frames scored 0.025 and was more robust when localization noise doubled.
+
+[Train and sample on CPU](docs/learned_proposal.md#reproduce-on-cpu) · [Code](src/sbulm/learned_proposal.py) · [Results](results/learned_proposal/metrics.json)
+
 ## Try it yourself
 
 The demo runs on a CPU with Python 3.10 or later. These commands use Bash on macOS or Linux.
