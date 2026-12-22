@@ -37,6 +37,37 @@ On 512 new simulated crossings, a [learned proposal](docs/learned_proposal.md) r
 
 [Train and sample on CPU](docs/learned_proposal.md#reproduce-on-cpu) · [Code](src/sbulm/learned_proposal.py) · [Results](results/learned_proposal/metrics.json)
 
+## Does learning save time with three bubbles?
+
+We can enumerate all **1,296 paths** for three bubbles observed over five frames. On 256 fresh scenes at training noise, a learned proposal reduced mean total variation from 0.156 (one frame ahead) to 0.074. At a similar CPU budget, the simpler local proposal could draw four times as many paths. Its importance-weighted frame probabilities were more accurate.
+
+![Path probability error, importance efficiency and CPU cost at two noise levels](results/three_bubbles/three.png)
+
+<details>
+<summary>Training, cost comparison and reproduction</summary>
+
+Fit three weights on 256 simulated scenes by minimizing forward KL from the exact Kalman posterior. Each step scores six permutations and uses the next two unordered frames separately. Test at localization SD 0.12 and 0.24 with known noise. The central separation parameter is 0.12. This fixed-count test uses no clutter or WP8 observations.
+
+For a separate timing test, 64 independent pilot scenes select the draw count closest to 0.5 ms from eight options. Timings include sampling, importance weighting and per-frame marginalization. Each error averages over four frames, 256 scenes and five sampling seeds. Draw counts and CPU times depend on hardware.
+
+| Proposal at SD 0.12 | Draws | CPU ms / scene | Mean frame TV |
+|---|---:|---:|---:|
+| Local | 128 | 0.541 | 0.035 |
+| One future frame | 48 | 0.524 | 0.041 |
+| Two, equal weighting | 32 | 0.444 | 0.046 |
+| Two, learned weights | 32 | 0.472 | 0.047 |
+
+From the repository root after installation, run
+
+```bash
+export OPENBLAS_NUM_THREADS=1
+python -m unittest discover -s tests -p test_three_bubbles.py
+python -m sbulm.three_bubbles
+```
+
+[Source](src/sbulm/three_bubbles.py) · [All metrics](results/three_bubbles/metrics.json) · [LaTeX section](docs/three_bubbles.tex)
+</details>
+
 ## Try it yourself
 
 The demo runs on a CPU with Python 3.10 or later. These commands use Bash on macOS or Linux.
