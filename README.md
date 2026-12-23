@@ -68,6 +68,37 @@ python -m sbulm.three_bubbles
 [Source](src/sbulm/three_bubbles.py) · [All metrics](results/three_bubbles/metrics.json) · [LaTeX section](docs/three_bubbles.tex)
 </details>
 
+## When should a particle filter look ahead?
+
+At 64 particles, selective lookahead reduced the mean error in frame assignment probabilities by **19.6%** relative to the local filter. It inspected the next frame for **31.5%** of eligible distinct histories. At twice the noise, it needed 75.0%. The runtime advantage over always looking ahead disappeared.
+
+![Assignment errors for five proposals at two noise levels](results/adaptive_smc/smc.png)
+
+<details>
+<summary>How the decision works and how to reproduce it</summary>
+
+A 5–8–1 network learns a weight for the next-frame log likelihood from local entropy, the top-two probability gap, closest detection spacing, predicted uncertainty and time. We fit it against the enumerated posterior on 256 simulated crossings. On 96 validation scenes we minimize error subject to expanding at most half the eligible histories, thresholding entropy times the learned weight. All particles sharing a prefix reuse its scores. Importance weights correct for each proposal, with systematic resampling below half the particle count before the final frame.
+
+Mean total variation (TV) compares four frame marginals to the exact 1,296-path model. We average eight runs per scene over the same 256 fresh scene seeds at each noise level. The intervals in the JSON resample scenes in pairs across methods.
+
+| Localization SD | Local TV | Entropy TV | Always neural TV | Adaptive TV | Local / adaptive CPU ms per scene |
+|---|---:|---:|---:|---:|---:|
+| 0.12 | 0.0566 | 0.0469 | 0.0450 | 0.0455 | 0.240 / 0.238 |
+| 0.24 | 0.1138 | 0.1005 | 0.0955 | 0.0967 | 0.309 / 0.526 |
+
+The table fixes 64 particles. Orange bars use particle counts chosen on 96 independent pilot scenes to approximate the adaptive CPU budget. Timings vary with hardware and load. Realized costs differ substantially at higher noise. These fixed-count simulations assume every bubble is detected.
+
+After installing the package, run
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python -m unittest discover -s tests -p test_adaptive_smc.py
+python -m sbulm.adaptive_smc
+```
+
+[Source](src/sbulm/adaptive_smc.py) · [Metrics and intervals](results/adaptive_smc/metrics.json) · [LaTeX section](docs/adaptive_smc.tex)
+</details>
+
 ## Try it yourself
 
 The demo runs on a CPU with Python 3.10 or later. These commands use Bash on macOS or Linux.

@@ -1,0 +1,16 @@
+\clearpage\normalsize
+\section{When is a future frame worth computing?}
+We now use sequential Monte Carlo (SMC) on the same three-bubble model. Particles with identical histories share the six assignment scores. If a history is ambiguous, we can evaluate all 36 pairs of current and next assignments. Each importance weight corrects for the proposal. We resample systematically when the effective sample size drops below half the particle count before the last frame.
+
+\paragraph{A learned decision.}
+A small network predicts the weight of the next frame from entropy, the gap between the top two probabilities, detection spacing, predicted uncertainty and time. We train on 256 scenes by matching the exact conditional probabilities. We threshold the product of entropy and predicted weight on 96 validation scenes, allowing lookahead on at most half the eligible histories.
+
+\resultplot{0.95}{smc.png}{\textbf{Error in assignment probabilities.} Mean total variation (TV) against exact frame marginals over 256 fresh scenes and eight repeats. Orange uses particle counts chosen on an independent timing pilot. Actual test times differ, especially at higher noise.}
+
+At 64 particles and training noise, adaptive lookahead reduced TV from 0.0566 to 0.0455. The paired 95\% bootstrap interval for the reduction was 0.0094 to 0.0127. Looking ahead on every history with the learned weight gave 0.0450. The adaptive rule evaluated only 31.5\% of eligible histories. Median CPU time was 0.238 ms per scene versus 0.240 ms locally.
+
+Doubling the noise raised the adaptive fraction to 75.0\%. TV improved from 0.1138 to 0.0967, while time rose from 0.309 to 0.526 ms. A fixed threshold cannot enforce a computation budget under this shift.
+
+\paragraph{Question for Maxence.}
+Should we allocate a fixed number of expansions per frame to the histories with the largest expected reduction in error?
+\resources{SB-ULM-tracking}{src/sbulm/adaptive_smc.py}{Adaptive particle filter}
