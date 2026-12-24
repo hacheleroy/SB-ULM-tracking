@@ -6,6 +6,8 @@ Ultrasound localization microscopy (ULM) maps tiny blood vessels by following mi
 
 This project assigns a probability to each way of connecting the dots. That helps us see when the same observations support more than one explanation.
 
+[New PyTorch benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
+
 ## A crossing with two plausible answers
 
 ![Two bubbles travel along perpendicular paths. The two leading explanations swap the dots nearest the crossing.](results/crossing_example.png)
@@ -97,6 +99,51 @@ python -m sbulm.adaptive_smc
 ```
 
 [Source](src/sbulm/adaptive_smc.py) · [Metrics and intervals](results/adaptive_smc/metrics.json) · [LaTeX section](docs/adaptive_smc.tex)
+</details>
+
+## Which crossings deserve a second frame?
+
+With enough budget to inspect **8 of 32 crossings**, a learned ranking reduced the proposal error by 27% relative to entropy on three-bubble simulations. In a separate replay with 64 importance samples, their final errors were almost identical. This distinction matters when choosing what to optimize.
+
+![Proposal error against the number of crossings expanded in each group](results/allocation/budget.png)
+
+<details>
+<summary>Fixed budget, missing detections and CPU reproduction</summary>
+
+This experiment isolates the allocation decision in a two-frame model. We simulate independent clusters of tracks with known predicted positions and velocities. Gaussian innovations persist from the current to the next frame with a known coefficient drawn between 0.05 and 0.95. All tracks appear in the second frame. The first can contain a miss or a miss plus a Gaussian clutter detection. We condition on event counts and marginalize the unknown identities. Each expansion enumerates 36 assignment pairs for three bubbles, 576 for four, 36 with one miss and 108 with a miss plus clutter.
+
+```mermaid
+flowchart LR
+  A[Local assignments] --> B[Six features]
+  B --> C[MLP 24 then 16 units]
+  C --> D[Rank predicted TV gain]
+  D --> E[Top k use both frames]
+  D --> F[Others use local proposal]
+```
+
+The PyTorch network predicts how much the assignment distribution will change in total variation (TV). It sees entropy, the probability gap, squared probability mass, persistence, the spread of predicted positions and noise level. No future observations enter the ranking. The oracle uses the actual gain and is only a reference. Five initializations (103–107) share 4,096 training crossings with three bubbles. Each test uses 1,024 fresh crossings in groups of 32.
+
+| Case at 8 expansions | Random TV | Entropy TV | Learned TV | Oracle TV | Corrected TV, entropy / learned |
+|---|---:|---:|---:|---:|---:|
+| Three bubbles | 0.0845 | 0.0532 | 0.0390 | 0.0296 | 0.0401 / 0.0402 |
+| Four bubbles | 0.1232 | 0.0882 | 0.0692 | 0.0569 | 0.0751 / 0.0750 |
+| One miss | 0.0973 | 0.0722 | 0.0568 | 0.0438 | 0.0492 / 0.0491 |
+| One miss and one false detection | 0.1223 | 0.1041 | 0.0809 | 0.0676 | 0.0755 / 0.0752 |
+
+The last column uses a separate offline replay with 64 draws. Exact marginal probabilities supply the importance correction. The budget governs proposal construction only. Equal expansion counts can have different runtimes. At eight expansions for three bubbles, batched proposal time was 10.2 µs per crossing for entropy and 13.7 µs for the network. Process peak memory for the full run was 490 MiB on Linux. Paired 95% bootstrap intervals in the JSON resample groups after averaging seeds.
+
+Use Python 3.12 on Linux. From the repository root, run
+
+```bash
+python -m pip install torch==2.16.0+cpu --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-cpu.txt
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_allocation.py
+python -m sbulm.allocation
+```
+
+[CPU demo](demo.ipynb) · [Source](src/sbulm/allocation.py) · [All metrics](results/allocation/metrics.json) · [Research note](docs/allocation.tex)
 </details>
 
 ## Try it yourself

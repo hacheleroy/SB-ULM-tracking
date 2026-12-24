@@ -1,0 +1,17 @@
+\clearpage\normalsize
+\section{Which crossings deserve a second frame?}
+We isolate the allocation decision in a two-frame model. Each group contains 32 simultaneous crossings. At a budget of eight, we can evaluate the full second-frame likelihood for exactly eight crossings. The rest keep their local proposal. Each method gets the same number of expansions within a scenario.
+
+\paragraph{Learning the value of one expansion.}
+The target is the total variation (TV) between local and exact two-frame assignment probabilities. A small network learns to predict this change using local uncertainty, predicted motion and the spread of possible next positions. Training uses 4,096 clean three-bubble simulations. Each of four new scenarios contains 1,024 crossings. We fix the number of missed and false detections in each scenario and sum over their identities.
+
+\resultplot{1.0}{budget.png}{\textbf{Proposal error at fixed expansion count.} The learned rule ranks predicted gains using only current information. The oracle sees both frames and sets a lower bound. Four bubbles require more likelihood evaluations per expansion than three.}
+
+At eight expansions, mean proposal TV fell from 0.0532 with entropy to 0.0390 with the network. The paired 95\% interval for the reduction was 0.0096 to 0.0191. With one miss and one false detection, TV fell from 0.1041 to 0.0809. The network also improved proposals with four bubbles.
+
+\paragraph{Does this improve inference?}
+In a separate replay, we drew 64 assignments and corrected their weights using the exact two-frame marginal. With three bubbles the final errors were 0.0401 for entropy and 0.0402 for the network. The smaller proposal error brought little benefit after weighting.
+
+\paragraph{Question for Maxence.}
+Should the learning target estimate the variance of a weighted quantity of interest, such as a velocity estimate, directly?
+\resources{SB-ULM-tracking}{src/sbulm/allocation.py}{Budgeted proposal experiment}
