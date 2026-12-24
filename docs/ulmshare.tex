@@ -1,0 +1,14 @@
+\clearpage\normalsize
+\section{Can we predict missing positions in vivo?}
+We used 20,000 published tracks from \href{https://doi.org/10.20383/103.01550}{ULMShare} (\href{https://arxiv.org/abs/2606.07851}{Rauby et al.}). From acquisition 1 of each mouse we took the first 2,000 tracks starting with 11 consecutive localizations at 1 kHz. We hid frames 4 to 6, counting from zero. Mice 1--4 supplied training data, 5--6 calibrated prediction radii and 7--10 supplied the test set.
+
+\paragraph{Predicting a short gap.}
+A network fits a two-component Gaussian mixture to the six coordinates of the residual from linear interpolation. One component choice spans all three positions. We compare its mean with linear interpolation, ordinary kriging with a Mat\'ern kernel and a neural point predictor. Each method uses the same eight visible positions.
+
+\resultplot{1.0}{tracks.png}{\textbf{Four held-out mice.} Each point represents a mouse and each bar the mean across mice. The right panel shows draws for a track with median endpoint displacement. Some hidden positions lie in the tails.}
+
+Pooled position RMSE was 20.84, 19.75, 19.42 and 19.23~$\mu$m for linear interpolation, kriging, the point network and the mixture. At 90.7\% marginal coverage, the mixture used a mean radius of 26.1~$\mu$m, versus 33.1~$\mu$m for linear interpolation at 91.2\%. The ranking reversed for a constant-velocity simulation with 5~$\mu$m noise per coordinate. Linear interpolation reached 8.83~$\mu$m and the mixture 12.22~$\mu$m.
+
+\paragraph{Question for Maxence.}
+These selected trajectories already have identities assigned by a tracker. Can the learned gap density improve proposals at ambiguous crossings while retaining the exact synthetic posterior as a check?
+\resources{SB-ULM-tracking}{src/sbulm/ulmshare.py}{Cross-mouse gap prediction}

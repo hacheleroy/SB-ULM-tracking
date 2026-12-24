@@ -8,6 +8,37 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [New PyTorch benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a model fill gaps in real microbubble tracks?
+
+We hid three positions on each of 8,000 tracks from four held-out mice. A network that predicts a mixture of two possible motion distributions reduced position error by **7.7%** relative to linear interpolation. Its improvement over a point network was small. The selected tracks already have identities, so this experiment tests motion prediction. The synthetic crossing benchmarks below remain the reference for identity uncertainty.
+
+![Errors, coverage by mouse and 60 possible paths across a three-frame gap](results/ulmshare/tracks.png)
+
+| Predictor | Test RMSE (µm) | Coverage at 90% | Mean radius (µm) | Constant-velocity control RMSE (µm) |
+|---|---:|---:|---:|---:|
+| Linear | 20.84 | 91.2% | 33.1 | 8.83 |
+| Matérn kriging | 19.75 | 91.1% | 31.0 | 11.22 |
+| Point network | 19.42 | 91.1% | 30.5 | 12.82 |
+| Gaussian mixture | 19.23 | 90.7% | 26.1 | 12.22 |
+
+[Experiment](src/sbulm/ulmshare.py) · [Per-mouse results and motion statistics](results/ulmshare/metrics.json) · [Research note](docs/ulmshare.tex)
+
+<details>
+<summary>Data, selection and reproduction</summary>
+
+We used [ULMShare example reconstructions](https://github.com/provostultrasoundlab/ulmshare/tree/81ba7484c309212c05a48dceff030a7d01d55056), Rauby et al. ([data descriptor](https://arxiv.org/abs/2606.07851), [dataset](https://doi.org/10.20383/103.01550)). After installing the CPU environment below, run from the repository root.
+
+~~~bash
+python -m pip install -r requirements-experimental.txt
+PYTHONPATH=src python -m sbulm.ulmshare ../ulm-cache
+~~~
+
+We read the first 2 MiB of each compressed acquisition 1 track file and take the first 2,000 tracks per mouse starting with 11 consecutive localizations at 1 kHz. Mice 1–4 train both networks and select the kernel. Mice 5–6 calibrate a 90th percentile of per-position error, scaled by predicted spread for the mixture. Mice 7–10 test those choices. Points in the plot represent mice, bars show their mean and the table pools squared Euclidean errors. Coverage is marginal across positions. Tracks within a mouse can be correlated.
+
+The control adds independent 5 µm noise per coordinate to constant-velocity tracks. The simpler rule wins there. The JSON also reports apparent speed, acceleration, three-frame-secant curvature and full selected track span quantiles. Localization noise affects these estimates and selection favours uninterrupted tracks. No raw IQ or tracks are redistributed.
+
+</details>
+
 ## A crossing with two plausible answers
 
 ![Two bubbles travel along perpendicular paths. The two leading explanations swap the dots nearest the crossing.](results/crossing_example.png)
