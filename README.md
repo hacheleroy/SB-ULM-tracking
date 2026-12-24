@@ -8,6 +8,32 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [New PyTorch benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a continuous approximation preserve tracking probabilities?
+
+On 128 simulated crossings at each noise level, we compared 1,024 path draws with all 1,296 possible assignments. Passing a soft mixture of permutations into the next motion update reduced total variation from **0.573 to 0.563** at localization noise 0.12. At twice the noise, it increased from 0.470 to 0.479. Both causal proposals remain far from the full posterior.
+
+![Total variation across two noise levels and disagreements by mouse on blinded ULMShare pairs](results/identity/identity.png)
+
+We also hid the links between two simultaneous ULMShare tracks across a three-frame gap. Position alone recovered **150 of 153** released pairings on four held-out mice. Extrapolating endpoint velocities recovered 148. A fitted mixture tied the position rule. These are agreements with released tracks selected for continuity. They cannot establish true biological identity.
+
+<details>
+<summary>Protocol, controls and reproduction</summary>
+
+The synthetic test uses three bubbles and five frames with fixed initial labels, seeds 472100–472227, and matched Kalman motion and observation models. Shared Gumbel perturbations select one of six permutations per frame. The hard sampler updates the state with that choice. The continuous relaxation updates it with the softmax-weighted combination at temperature 0.3 or 1. Both record the hard choice for scoring. No importance correction or future observations enter these proposals. Independent draws from the exact posterior quantify finite-sample error (0.030 and 0.091 TV). The 95% paired bootstrap intervals for soft 0.3 minus hard are [−0.0146, −0.0073] and [+0.0058, +0.0122].
+
+The measured replay reads complete records from the same 2 MiB compressed prefixes credited below. Each track supplies at most one 11-frame window. Within one buffer and start frame we greedily pair disjoint tracks within 150 µm at the fourth observation. We hide the next three frames and randomly swap the two remaining four-frame segments. A position rule compares endpoint distances. A symmetric velocity rule extrapolates least-squares slopes across the gap. Mice 1–4 select the velocity weight (0.06), 5–6 calibrate logistic scales, and 7–10 test agreement. This benchmark uses two known survivors per pair and omits births, deaths and clutter.
+
+```bash
+python -m pip install torch==2.16.0+cpu --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-experimental.txt
+PYTHONPATH=src python -m sbulm.identity ../ulm-cache
+PYTHONPATH=src python -m unittest discover -s tests -p test_identity.py
+```
+
+[Code](src/sbulm/identity.py) · [Exact reference and missing mass](results/identity/synthetic.json) · [Per-mouse results](results/identity/tracks.json)
+
+</details>
+
 ## Can a model fill gaps in real microbubble tracks?
 
 We hid three positions on each of 8,000 tracks from four held-out mice. A network that predicts a mixture of two possible motion distributions reduced position error by **7.7%** relative to linear interpolation. Its improvement over a point network was small. The selected tracks already have identities, so this experiment tests motion prediction. The synthetic crossing benchmarks below remain the reference for identity uncertainty.

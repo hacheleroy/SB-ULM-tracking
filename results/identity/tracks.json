@@ -1,0 +1,122 @@
+{
+  "mix": 0.06,
+  "counts": [
+    29,
+    23,
+    32,
+    24,
+    37,
+    29,
+    35,
+    39,
+    44,
+    35
+  ],
+  "methods": {
+    "position": {
+      "scale": 0.5409661995740088,
+      "pooled": {
+        "n": 153,
+        "accuracy": 0.9803921568627451,
+        "brier": 0.01909434356997364,
+        "high_confidence_error": 0.006535947712418301
+      },
+      "mice": [
+        {
+          "n": 35,
+          "accuracy": 0.9714285714285714,
+          "brier": 0.030874087887206293,
+          "high_confidence_error": 0.02857142857142857
+        },
+        {
+          "n": 39,
+          "accuracy": 0.9487179487179487,
+          "brier": 0.022625053947577578,
+          "high_confidence_error": 0.0
+        },
+        {
+          "n": 44,
+          "accuracy": 1.0,
+          "brier": 0.007832443812023616,
+          "high_confidence_error": 0.0
+        },
+        {
+          "n": 35,
+          "accuracy": 1.0,
+          "brier": 0.017538195956262343,
+          "high_confidence_error": 0.0
+        }
+      ]
+    },
+    "velocity": {
+      "scale": 0.6968455468390106,
+      "pooled": {
+        "n": 153,
+        "accuracy": 0.9673202614379085,
+        "brier": 0.02157500511038206,
+        "high_confidence_error": 0.006535947712418301
+      },
+      "mice": [
+        {
+          "n": 35,
+          "accuracy": 0.9714285714285714,
+          "brier": 0.029810715917443036,
+          "high_confidence_error": 0.02857142857142857
+        },
+        {
+          "n": 39,
+          "accuracy": 0.9487179487179487,
+          "brier": 0.029389038308436276,
+          "high_confidence_error": 0.0
+        },
+        {
+          "n": 44,
+          "accuracy": 0.9772727272727273,
+          "brier": 0.010501944908447724,
+          "high_confidence_error": 0.0
+        },
+        {
+          "n": 35,
+          "accuracy": 0.9714285714285714,
+          "brier": 0.01855264727934952,
+          "high_confidence_error": 0.0
+        }
+      ]
+    },
+    "blend": {
+      "scale": 0.5535494403859905,
+      "pooled": {
+        "n": 153,
+        "accuracy": 0.9803921568627451,
+        "brier": 0.01912470424172047,
+        "high_confidence_error": 0.006535947712418301
+      },
+      "mice": [
+        {
+          "n": 35,
+          "accuracy": 0.9714285714285714,
+          "brier": 0.03067376525817964,
+          "high_confidence_error": 0.02857142857142857
+        },
+        {
+          "n": 39,
+          "accuracy": 0.9487179487179487,
+          "brier": 0.02296205175902088,
+          "high_confidence_error": 0.0
+        },
+        {
+          "n": 44,
+          "accuracy": 1.0,
+          "brier": 0.007889849374772512,
+          "high_confidence_error": 0.0
+        },
+        {
+          "n": 35,
+          "accuracy": 1.0,
+          "brier": 0.017423559253003987,
+          "high_confidence_error": 0.0
+        }
+      ]
+    }
+  }
+}
