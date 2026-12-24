@@ -21,7 +21,7 @@ We hid three positions on each of 8,000 tracks from four held-out mice. A networ
 | Point network | 19.42 | 91.1% | 30.5 | 12.82 |
 | Gaussian mixture | 19.23 | 90.7% | 26.1 | 12.22 |
 
-[Experiment](src/sbulm/ulmshare.py) · [Per-mouse results and motion statistics](results/ulmshare/metrics.json) · [Research note](docs/ulmshare.tex)
+[Experiment](src/sbulm/ulmshare.py) · [Per-mouse results and motion statistics](results/ulmshare/metrics.json)
 
 <details>
 <summary>Data, selection and reproduction</summary>
@@ -98,7 +98,7 @@ python -m unittest discover -s tests -p test_three_bubbles.py
 python -m sbulm.three_bubbles
 ```
 
-[Source](src/sbulm/three_bubbles.py) · [All metrics](results/three_bubbles/metrics.json) · [LaTeX section](docs/three_bubbles.tex)
+[Source](src/sbulm/three_bubbles.py) · [All metrics](results/three_bubbles/metrics.json)
 </details>
 
 ## When should a particle filter look ahead?
@@ -129,7 +129,7 @@ python -m unittest discover -s tests -p test_adaptive_smc.py
 python -m sbulm.adaptive_smc
 ```
 
-[Source](src/sbulm/adaptive_smc.py) · [Metrics and intervals](results/adaptive_smc/metrics.json) · [LaTeX section](docs/adaptive_smc.tex)
+[Source](src/sbulm/adaptive_smc.py) · [Metrics and intervals](results/adaptive_smc/metrics.json)
 </details>
 
 ## Which crossings deserve a second frame?
@@ -174,7 +174,7 @@ python -m unittest discover -s tests -p test_allocation.py
 python -m sbulm.allocation
 ```
 
-[CPU demo](demo.ipynb) · [Source](src/sbulm/allocation.py) · [All metrics](results/allocation/metrics.json) · [Research note](docs/allocation.tex)
+[CPU demo](demo.ipynb) · [Source](src/sbulm/allocation.py) · [All metrics](results/allocation/metrics.json)
 </details>
 
 ## Try it yourself
