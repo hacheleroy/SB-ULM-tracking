@@ -1,0 +1,94 @@
+{
+  "0.0": {
+    "independent": {
+      "brier": 0.25,
+      "accuracy": 0.5,
+      "confident": 0.0,
+      "coverage": 1.0,
+      "trajectory_rmse_px": 2.0256661827311024
+    },
+    "persistent": {
+      "brier": 0.3430346426203553,
+      "accuracy": 0.525390625,
+      "confident": 0.33984375,
+      "coverage": 0.833984375,
+      "trajectory_rmse_px": 2.3746009376838177
+    },
+    "matched": {
+      "brier": 0.25,
+      "accuracy": 0.5,
+      "confident": 0.0,
+      "coverage": 1.0,
+      "trajectory_rmse_px": 2.0256661827311024
+    }
+  },
+  "0.5": {
+    "independent": {
+      "brier": 0.24999999999999994,
+      "accuracy": 0.5,
+      "confident": 0.0,
+      "coverage": 1.0,
+      "trajectory_rmse_px": 2.026094942970251
+    },
+    "persistent": {
+      "brier": 0.3671594734494665,
+      "accuracy": 0.546875,
+      "confident": 0.583984375,
+      "coverage": 0.75,
+      "trajectory_rmse_px": 2.452334707594984
+    },
+    "matched": {
+      "brier": 0.23125352819474052,
+      "accuracy": 0.59375,
+      "confident": 0.00390625,
+      "coverage": 1.0,
+      "trajectory_rmse_px": 1.9489194487203378
+    }
+  },
+  "0.85": {
+    "independent": {
+      "brier": 0.25,
+      "accuracy": 0.5,
+      "confident": 0.0,
+      "coverage": 1.0,
+      "trajectory_rmse_px": 2.0264912008251956
+    },
+    "persistent": {
+      "brier": 0.19236044607258218,
+      "accuracy": 0.75,
+      "confident": 0.697265625,
+      "coverage": 0.890625,
+      "trajectory_rmse_px": 1.779430717485184
+    },
+    "matched": {
+      "brier": 0.13855295125312028,
+      "accuracy": 0.7734375,
+      "confident": 0.349609375,
+      "coverage": 0.98828125,
+      "trajectory_rmse_px": 1.511803684041434
+    }
+  },
+  "0.98": {
+    "independent": {
+      "brier": 0.25,
+      "accuracy": 0.5,
+      "confident": 0.0,
+      "coverage": 1.0,
+      "trajectory_rmse_px": 2.0263442677534513
+    },
+    "persistent": {
+      "brier": 0.044499418128143245,
+      "accuracy": 0.927734375,
+      "confident": 0.7890625,
+      "coverage": 0.994140625,
+      "trajectory_rmse_px": 0.8654795760190801
+    },
+    "matched": {
+      "brier": 0.044499418128143245,
+      "accuracy": 0.927734375,
+      "confident": 0.7890625,
+      "coverage": 0.994140625,
+      "trajectory_rmse_px": 0.8654795760190801
+    }
+  }
+}

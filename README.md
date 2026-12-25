@@ -6,7 +6,53 @@ Ultrasound localization microscopy (ULM) maps tiny blood vessels by following mi
 
 This project assigns a probability to each way of connecting the dots. That helps us see when the same observations support more than one explanation.
 
-[New PyTorch benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
+[Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
+
+## Can complex echoes preserve identity through an overlap?
+
+In this synthetic test two bubbles occupy the same point in the middle frame. Swapping the outgoing tracks leaves the unordered positions unchanged. At amplitude correlation 0.98 the matched IQ model chose the correct exit in **92.8%** of trials. At zero correlation the two choices receive equal probability. Assuming strong persistence when the true correlation is 0.5 raised the Brier score from 0.231 to 0.367, worse than assigning equal probabilities (0.250).
+
+![One simulated overlap with posterior paths, Brier score and position error](results/iq_crossing/crossing.png)
+
+| True amplitude correlation | Matched accuracy | Matched Brier score | Brier if fitted at 0.98 | Matched path RMSE (px) |
+|---|---:|---:|---:|---:|
+| 0 | 50.0% | 0.250 | 0.343 | 2.03 |
+| 0.50 | 59.4% | 0.231 | 0.367 | 1.95 |
+| 0.85 | 77.3% | 0.139 | 0.192 | 1.51 |
+| 0.98 | 92.8% | 0.044 | 0.044 | 0.87 |
+
+The first panel projects IQ magnitude over depth and overlays 50 samples of one bubble's path for the first 0.98 case. The horizontal baseline in the probability panel fits independent amplitudes. Establishing how long real echoes preserve identity is the next experimental question.
+
+## How much future information does a discrete bridge need?
+
+We used a finite bridge over growing assignment histories. With two future frames the mean total variation between the proposal and the exact law fell from 0.522 to **0.00083** on simultaneous crossings. At twice the noise it fell from 0.443 to 0.0285. With 512 draws and importance correction, the noisy case still had 0.126 mean empirical error, close to the exact sampler's 0.126. A more accurate proposal alone cannot eliminate sampling variability.
+
+![Bridge horizon, finite draws and independent endpoint stress test on ULMShare](results/bridge/bridge.png)
+
+The endpoint replay on four mice remained easy. All three disagreements after a three-frame gap were among the 53 of 153 pairs initially closer than 75 µm. Across six missing frames there were two strict disagreements and one tie. The 11-frame windows allow up to six hidden frames after a four-frame prefix while retaining at least one later observation.
+
+<details>
+<summary>Bridge definition, IQ likelihood and reproduction</summary>
+
+**Prefix bridge.** A state stores the entire association history. The start fixes the first labels, and the reference chooses each of six permutations uniformly at each subsequent frame. The terminal state is the full path. The endpoint constraint therefore specifies a unique law on this tree. Multiply the next Kalman likelihood by the sum of likelihood products over future continuations and normalize across children (Doob transform). Depth zero uses only the present observation. Depth three recovers the enumerated posterior algebraically. It is an oracle for testing approximate samplers and still has exponential cost. All settings enumerate 1,296 paths for scoring. We use 128 synthetic scenes per regime and 512 draws per scene. Importance weights use the full likelihood divided by the proposal. Missing mass is the total probability of paths never drawn. The algorithm is discrete, with no neural training.
+
+**ULMShare.** We re-use the 11-frame windows and disjoint pair selection of the [earlier replay](src/sbulm/identity.py) on mice 7–10. Match by minimum total squared endpoint distance across 3, 5 or 6 missing frames. The close subset uses only the left endpoint pair distance. Released track identities and continuity selection limit interpretation. These data do not test the discrete bridge itself.
+
+**IQ experiment.** All 50 hypotheses have equal prior mass, two link choices and five possible bends on each side. Both bubbles coincide at frame zero. The same unordered positions occur for the two links. Each bubble has an independent proper complex Gaussian amplitude process with AR(1) correlation, a known Gaussian PSF and additive complex noise of RMS 0.5. We integrate amplitudes out by the matrix determinant lemma and sample from the exact discrete path posterior. We reuse 512 path indices across conditions with fresh amplitude and noise draws. Brier score concerns which exit the first bubble takes. Position RMSE scores posterior means over both labelled paths. A tie gets half credit. This model assumes two known survivors, no tissue, known PSF and a closed family of paths.
+
+Install the CPU dependencies from the repository root. ULMShare credits and terms are in the [data notes](docs/resources.md).
+
+```bash
+python -m pip install torch==2.16.0+cpu --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-experimental.txt
+export PYTHONPATH=src OPENBLAS_NUM_THREADS=1
+python -m sbulm.prefix_bridge ../ulm-cache
+python -m sbulm.iq_crossing
+python -m unittest discover -s tests -p test_crossings.py
+```
+
+[Bridge and mouse metrics](results/bridge/bridge.json) · [IQ metrics](results/iq_crossing/metrics.json)
+</details>
 
 ## Can a continuous approximation preserve tracking probabilities?
 
