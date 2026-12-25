@@ -8,6 +8,41 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can we learn the backward probabilities at a crossing?
+
+A small neural network learns how much two future frames change each assignment probability. **The proposal improved in all four tests.** After importance correction with 128 draws, the differences were small. Computing the joint two-frame lookahead still gave the closest proposal on this five-frame task.
+
+![Exact and sampled association errors, plus uncertainty in echo persistence](results/learn_bridge/learned.png)
+
+| Crossing | Linear with exact tail | Learned | Joint two-frame | Weighted linear / learned |
+|---|---:|---:|---:|---:|
+| Offset, SD 0.12 | 0.0634 | 0.0414 | 0.0022 | 0.0758 / 0.0747 |
+| Simultaneous, SD 0.12 | 0.0493 | 0.0289 | 0.0009 | 0.0853 / 0.0841 |
+| Simultaneous, SD 0.24 | 0.0965 | 0.0654 | 0.0272 | 0.2355 / 0.2342 |
+| Simultaneous, SD 0.36 | 0.0791 | 0.0520 | 0.0328 | 0.4204 / 0.4186 |
+
+All entries are mean total variation to the enumerated path posterior. The first three columns compare probability laws before sampling. The last column measures empirical error. The test at SD 0.36 exceeds both training noise levels. No runtime advantage has been established.
+
+**What if echo persistence is unknown?** In a separate two-bubble IQ experiment we averaged over four possible correlations with posterior weights. At true correlation 0.70, omitted from the model grid, the exit Brier score fell from 0.290 (assuming 0.98) to 0.194 (averaging), close to 0.189 with the true parameter. For independent amplitudes the average scored 0.252, close to the uninformative 0.250. Real bubble coherence remains unmeasured.
+
+<details>
+<summary>Training, controls and reproduction</summary>
+
+We distilled exact probabilities from 768 offset crossings, half at each of SD 0.12 and 0.24, then used 128 new scenes per row. The same small network scores each child from Kalman evidence, alignment of innovations, frame and noise level, and the mean across competing permutations. It adds a residual to the linear logits, minimizing conditional cross-entropy weighted by the teacher's prefix mass. Both main comparators use an exact last two transitions. The code includes a sampler that visits only sampled histories, checked against enumeration. The learned approximation is specific to three bubbles and five frames.
+
+For IQ, seven correlation settings reuse 384 new path indices with independent noise. We give 0, 0.5, 0.85 and 0.98 equal prior weight, retaining the covariance determinant in the joint likelihood. The path and amplitude tests isolate different questions. Neither uses measured identity labels.
+
+```bash
+python -m pip install torch==2.16.0+cpu --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-cpu.txt
+export PYTHONPATH=src OPENBLAS_NUM_THREADS=1
+python -m sbulm.learn_bridge
+python -m unittest discover -s tests -p test_learn_bridge.py
+```
+
+[Implementation](src/sbulm/learn_bridge.py) · [Path errors, paired bootstrap intervals and IQ scores](results/learn_bridge/metrics.json)
+</details>
+
 ## Can complex echoes preserve identity through an overlap?
 
 In this synthetic test two bubbles occupy the same point in the middle frame. Swapping the outgoing tracks leaves the unordered positions unchanged. At amplitude correlation 0.98 the matched IQ model chose the correct exit in **92.8%** of trials. At zero correlation the two choices receive equal probability. Assuming strong persistence when the true correlation is 0.5 raised the Brier score from 0.231 to 0.367, worse than assigning equal probabilities (0.250).
