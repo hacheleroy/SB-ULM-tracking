@@ -8,6 +8,37 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can later observations repair identity swaps?
+
+**Two passes through each sampled history roughly doubled final identity accuracy at 128 frames.** A separate phase source from mouse 13 reproduced the improvement. The test uses measured phase increments and simulated trajectories with temporary gaps.
+
+![Accuracy, Brier score and corrected versus newly incorrect identities](results/long_bridge/retrospective.png)
+
+| Phase source | Frames | Forward | One sweep | Both sweeps | Fixed / lost |
+|---|---:|---:|---:|---:|---:|
+| Mouse 11 | 64 | 53.1% | 68.8% | 71.1% | 56 / 10 |
+| Mouse 12 | 64 | 48.4% | 73.0% | 73.4% | 80 / 16 |
+| Mouse 11 | 128 | 27.7% | 50.4% | 53.1% | 86 / 21 |
+| Mouse 12 | 128 | 24.6% | 50.8% | 51.6% | 93 / 24 |
+| Mouse 13, additional check | 128 | 27.3% | 57.0% | 59.4% | 92 / 10 |
+
+Each row scores the most probable starting identity of 256 final detections across 32 scenes. Fixed and lost count individual errors corrected and correct labels overturned relative to the original sampler. At 128 frames the paired 95% bootstrap intervals for improvement were [18.3, 32.4], [17.6, 36.7] and [24.2, 39.5] percentage points, resampling whole scenes within each mouse. Final Brier scores fell from 0.834 to 0.619, 0.843 to 0.584 and 0.825 to 0.530.
+
+**How it works.** The previous generator supplies 48 full histories per scene. At each cut, we compare track segments from both sides using extrapolated midpoint positions, velocity consistency and phase difference scaled by elapsed time. We exchange the best pair of suffixes when the cost drops by more than two units. A reverse pass revisits each cut. We restore the initial labels before scoring. The first pass already uses future observations and accounts for most of the gain.
+
+This is a deterministic correction of stochastic histories. Its sample frequencies have no exact posterior guarantee. The eight targets have simulated positions, gaps and identities. Measured increments are resampled in blocks from the first 96 frames of ULMShare acquisition 1 per mouse. Mouse 13 supplied 837 measured links in 240 segments. A 128-frame trial is a hybrid simulation.
+
+[Method](src/sbulm/retrospective.py) · [Paired scores](results/long_bridge/retrospective.json) · [Additional mouse](results/long_bridge/heldout13.json)
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+# Install the dependencies described below and populate the local cache
+python -m sbulm.gap_bridge ../mouse-cache
+python -m unittest discover -s tests -p test_retrospective.py
+python -m sbulm.retrospective ../mouse-cache
+python -m sbulm.heldout_phase ../mouse-cache
+```
+
 ## Can eight tracks keep their identities through repeated gaps?
 
 **The phase signal helps reconnect detections. Earlier swaps still accumulate.** After a missed detection, 82–84% of sampled paths reconnected the correct pair on 128-frame sequences. Only 25–28% of final detections retained the correct starting identity.

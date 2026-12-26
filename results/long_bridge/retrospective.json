@@ -1,0 +1,178 @@
+{
+  "11_64": {
+    "Forward": {
+      "missing": 0.146728515625,
+      "returns": 1057,
+      "link_mass": 0.8328602910041809,
+      "return_accuracy": 0.7161778807640076,
+      "final_accuracy": 0.53125,
+      "final_brier": 0.6513332724571228,
+      "fixed": 0,
+      "lost": 0,
+      "delta95": [
+        0.0,
+        0.0
+      ]
+    },
+    "One sweep": {
+      "missing": 0.146728515625,
+      "returns": 1057,
+      "link_mass": 0.9259500503540039,
+      "return_accuracy": 0.8174077868461609,
+      "final_accuracy": 0.6875,
+      "final_brier": 0.4249200224876404,
+      "fixed": 50,
+      "lost": 10,
+      "delta95": [
+        0.0859375,
+        0.2265625
+      ]
+    },
+    "Two sweeps": {
+      "missing": 0.146728515625,
+      "returns": 1057,
+      "link_mass": 0.9411659836769104,
+      "return_accuracy": 0.8353831768035889,
+      "final_accuracy": 0.7109375,
+      "final_brier": 0.3970947861671448,
+      "fixed": 56,
+      "lost": 10,
+      "delta95": [
+        0.11328125,
+        0.24609375
+      ]
+    }
+  },
+  "11_128": {
+    "Forward": {
+      "missing": 0.1444091796875,
+      "returns": 2192,
+      "link_mass": 0.8426475524902344,
+      "return_accuracy": 0.5196167826652527,
+      "final_accuracy": 0.27734375,
+      "final_brier": 0.8340047597885132,
+      "fixed": 0,
+      "lost": 0,
+      "delta95": [
+        0.0,
+        0.0
+      ]
+    },
+    "One sweep": {
+      "missing": 0.1444091796875,
+      "returns": 2192,
+      "link_mass": 0.9239563941955566,
+      "return_accuracy": 0.7030109763145447,
+      "final_accuracy": 0.50390625,
+      "final_brier": 0.6362033486366272,
+      "fixed": 82,
+      "lost": 24,
+      "delta95": [
+        0.1484375,
+        0.30078125
+      ]
+    },
+    "Two sweeps": {
+      "missing": 0.1444091796875,
+      "returns": 2192,
+      "link_mass": 0.936121940612793,
+      "return_accuracy": 0.7066605687141418,
+      "final_accuracy": 0.53125,
+      "final_brier": 0.6186624765396118,
+      "fixed": 86,
+      "lost": 21,
+      "delta95": [
+        0.18349609375000003,
+        0.32421875
+      ]
+    }
+  },
+  "12_64": {
+    "Forward": {
+      "missing": 0.1470947265625,
+      "returns": 1098,
+      "link_mass": 0.8291590213775635,
+      "return_accuracy": 0.6511839628219604,
+      "final_accuracy": 0.484375,
+      "final_brier": 0.6548868417739868,
+      "fixed": 0,
+      "lost": 0,
+      "delta95": [
+        0.0,
+        0.0
+      ]
+    },
+    "One sweep": {
+      "missing": 0.1470947265625,
+      "returns": 1098,
+      "link_mass": 0.9222070574760437,
+      "return_accuracy": 0.817850649356842,
+      "final_accuracy": 0.73046875,
+      "final_brier": 0.3959757685661316,
+      "fixed": 77,
+      "lost": 14,
+      "delta95": [
+        0.1640625,
+        0.33203125
+      ]
+    },
+    "Two sweeps": {
+      "missing": 0.1470947265625,
+      "returns": 1098,
+      "link_mass": 0.9388471245765686,
+      "return_accuracy": 0.8415300250053406,
+      "final_accuracy": 0.734375,
+      "final_brier": 0.3576558232307434,
+      "fixed": 80,
+      "lost": 16,
+      "delta95": [
+        0.1640625,
+        0.33984375
+      ]
+    }
+  },
+  "12_128": {
+    "Forward": {
+      "missing": 0.15277099609375,
+      "returns": 2274,
+      "link_mass": 0.8182809352874756,
+      "return_accuracy": 0.4560246169567108,
+      "final_accuracy": 0.24609375,
+      "final_brier": 0.8434754014015198,
+      "fixed": 0,
+      "lost": 0,
+      "delta95": [
+        0.0,
+        0.0
+      ]
+    },
+    "One sweep": {
+      "missing": 0.15277099609375,
+      "returns": 2274,
+      "link_mass": 0.9112887978553772,
+      "return_accuracy": 0.6517150402069092,
+      "final_accuracy": 0.5078125,
+      "final_brier": 0.6370272636413574,
+      "fixed": 89,
+      "lost": 22,
+      "delta95": [
+        0.19140625,
+        0.33984375
+      ]
+    },
+    "Two sweeps": {
+      "missing": 0.15277099609375,
+      "returns": 2274,
+      "link_mass": 0.9285767078399658,
+      "return_accuracy": 0.6754617691040039,
+      "final_accuracy": 0.515625,
+      "final_brier": 0.584031879901886,
+      "fixed": 93,
+      "lost": 24,
+      "delta95": [
+        0.17578125,
+        0.3671875
+      ]
+    }
+  }
+}

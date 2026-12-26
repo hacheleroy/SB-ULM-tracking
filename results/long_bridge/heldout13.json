@@ -1,0 +1,53 @@
+{
+  "phase": {
+    "segments": 240,
+    "links": 837,
+    "resultant": 0.9333699615738655,
+    "mean_cos": 0.9331878770742698,
+    "kappa": 7.764600979415344
+  },
+  "scores": {
+    "Forward": {
+      "missing": 0.1463623046875,
+      "returns": 2178,
+      "link_mass": 0.8385081887245178,
+      "return_accuracy": 0.5224977135658264,
+      "final_accuracy": 0.2734375,
+      "final_brier": 0.8246358036994934,
+      "fixed": 0,
+      "lost": 0,
+      "delta95": [
+        0.0,
+        0.0
+      ]
+    },
+    "One sweep": {
+      "missing": 0.1463623046875,
+      "returns": 2178,
+      "link_mass": 0.9268824458122253,
+      "return_accuracy": 0.7355371713638306,
+      "final_accuracy": 0.5703125,
+      "final_brier": 0.5769484043121338,
+      "fixed": 87,
+      "lost": 11,
+      "delta95": [
+        0.22265625,
+        0.375
+      ]
+    },
+    "Two sweeps": {
+      "missing": 0.1463623046875,
+      "returns": 2178,
+      "link_mass": 0.9423974752426147,
+      "return_accuracy": 0.7548209428787231,
+      "final_accuracy": 0.59375,
+      "final_brier": 0.5299817323684692,
+      "fixed": 92,
+      "lost": 10,
+      "delta95": [
+        0.2421875,
+        0.39453125
+      ]
+    }
+  }
+}
