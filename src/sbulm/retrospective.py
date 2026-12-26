@@ -138,6 +138,7 @@ def main(folder):
                 label=name,
                 color=col,
             )
+        axis.set_title(title)
         axis.axhline(0.125 if metric == "final_accuracy" else 0.875, color=".3", ls=":")
     for i, (key, c) in enumerate([("fixed", "#087971"), ("lost", "#b65434")]):
         bars = ax[2].bar(
