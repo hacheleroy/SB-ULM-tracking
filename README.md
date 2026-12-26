@@ -8,6 +8,41 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can phase link tracks across an unresolved crossing?
+
+**Measured echoes, simulated identity labels.** We beamformed 96 frames from each of two ULMShare mouse acquisitions. After removing three singular modes, the mean resultant length of the phase increments was 0.935 (902 links, mouse 10) and 0.948 (756 links, mouse 11). The estimate depends on detection and filtering. Removing six modes changed these numbers to 0.608 and 0.935. Residual tissue and selection of persistent peaks may contribute.
+
+![Phase concentration, approximation error and exit identity](results/long_bridge/hybrid.png)
+
+A network learned backward messages on 768 three-target sequences of 24 frames using phase increments from mouse 10. We evaluated 256 new scenes at each length using blocks of increments from mouse 11. All positions, initial phases and identities are synthetic. We hide all phase marks when any two detections are within 0.4 simulation units. **Comparing phases on opposite sides of each gap recovered information lost by using only adjacent frames.**
+
+| Frames | Path KL, local / one step / learned (nats) | Exit Brier, masked / gap / shuffled gap | Gap accuracy |
+|---|---|---|---:|
+| 24 | 0.857 / 0.033 / 0.013 | 0.645 / 0.499 / 0.781 | 60.7% |
+| 64 | 2.465 / 0.088 / 0.030 | 0.666 / 0.631 / 0.667 | 42.4% |
+
+KL compares the full masked path law to each proposal before adding the gap factor. Exit scores use exact summation under the model. Chance gives a three-class Brier score of 2/3 and accuracy of 1/3. Starting from the learned law instead gave gap Brier scores of 0.498 and 0.631. Reweighting 512 learned samples gave 0.507 and 0.712, with median effective sample sizes of 188 and 17. Distinguishing inference error from missing information matters more as sequences grow.
+
+<details>
+<summary>Model, source and reproduction</summary>
+
+This benchmark uses a second-order motion model with six relative permutations per step. A small network compresses future transition scores into a backward message, trained by conditional cross-entropy against exact backward recursion. Across each masked interval of length d we use a von Mises factor whose first moment is the fitted one-step mean cosine raised to d. We sum over the additional permutation since the previous visible frame. The gap test is exploratory. Its persistence assumption and the identity scores need validation on labelled crossings. No speed advantage is implied.
+
+Data from [ULMShare, Rauby et al., Provost Ultrasound Lab](https://arxiv.org/abs/2606.07851), [Open-H-RF conversion and full credits](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We use acquisition 1, frames 0–95, the three angles nearest normal incidence, delay-and-sum with carrier removal, envelope maxima and unambiguous proximity links of at least three frames. The repository contains derived statistics and original analysis code. Raw IQ stays in a local cache.
+
+```bash
+python -m pip install torch==2.16.0+cpu --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-cpu.txt h5py==3.16.0 hdf5plugin==7.1.0
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m unittest discover -s tests -p test_long_bridge.py
+python -m sbulm.mouse_iq ../mouse-cache
+python -m sbulm.long_bridge ../mouse-cache
+```
+
+[Beamforming](src/sbulm/mouse_iq.py) · [Bridge and gap inference](src/sbulm/long_bridge.py) · [All metrics](results/long_bridge/metrics.json)
+
+</details>
+
 ## Can we learn the backward probabilities at a crossing?
 
 A small neural network learns how much two future frames change each assignment probability. **The proposal improved in all four tests.** After importance correction with 128 draws, the differences were small. Computing the joint two-frame lookahead still gave the closest proposal on this five-frame task.
@@ -23,7 +58,7 @@ A small neural network learns how much two future frames change each assignment 
 
 All entries are mean total variation to the enumerated path posterior. The first three columns compare probability laws before sampling. The last column measures empirical error. The test at SD 0.36 exceeds both training noise levels. No runtime advantage has been established.
 
-**What if echo persistence is unknown?** In a separate two-bubble IQ experiment we averaged over four possible correlations with posterior weights. At true correlation 0.70, omitted from the model grid, the exit Brier score fell from 0.290 (assuming 0.98) to 0.194 (averaging), close to 0.189 with the true parameter. For independent amplitudes the average scored 0.252, close to the uninformative 0.250. Real bubble coherence remains unmeasured.
+**What if echo persistence is unknown?** In a separate two-bubble IQ experiment we averaged over four possible correlations with posterior weights. At true correlation 0.70, omitted from the model grid, the exit Brier score fell from 0.290 (assuming 0.98) to 0.194 (averaging), close to 0.189 with the true parameter. For independent amplitudes the average scored 0.252, close to the uninformative 0.250. The long-sequence experiment above measures phase increments on candidate tracks. Intrinsic bubble coherence remains uncertain.
 
 <details>
 <summary>Training, controls and reproduction</summary>
