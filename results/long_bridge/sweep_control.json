@@ -1,0 +1,524 @@
+{
+  "14": {
+    "phase": {
+      "segments": 236,
+      "links": 995,
+      "resultant": 0.9424539530166939,
+      "mean_cos": 0.9422252287146282,
+      "kappa": 8.930079837147725
+    },
+    "Original": {
+      "Forward": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.8369874954223633,
+        "return_accuracy": 0.5043280124664307,
+        "final_accuracy": 0.25390625,
+        "final_brier": 0.8362392783164978,
+        "confidence": 0.2312825471162796
+      },
+      "Fixed": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.9409927129745483,
+        "return_accuracy": 0.7339407801628113,
+        "final_accuracy": 0.56640625,
+        "final_brier": 0.5524325370788574,
+        "confidence": 0.5547689199447632,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "Gaussian": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.9224278926849365,
+        "return_accuracy": 0.9421412348747253,
+        "final_accuracy": 0.9375,
+        "final_brier": 0.1399095356464386,
+        "confidence": 0.833740234375,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.2890625,
+            0.453125
+          ],
+          [
+            -0.4938766695559025,
+            -0.33157729282975196
+          ]
+        ]
+      },
+      "Motion": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.8931187391281128,
+        "return_accuracy": 0.8268792629241943,
+        "final_accuracy": 0.71875,
+        "final_brier": 0.4402126371860504,
+        "confidence": 0.7516276240348816,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.0625,
+            0.23828125
+          ],
+          [
+            -0.20440230332314968,
+            -0.015017427760176345
+          ]
+        ]
+      },
+      "Learned": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.9219912886619568,
+        "return_accuracy": 0.9398633241653442,
+        "final_accuracy": 0.9375,
+        "final_brier": 0.1573282927274704,
+        "confidence": 0.8325195908546448,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.28515625,
+            0.4609375
+          ],
+          [
+            -0.48948538973927497,
+            -0.3021321646869182
+          ]
+        ],
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            -0.0234375,
+            0.0234375
+          ],
+          [
+            -0.015201400173828006,
+            0.06034358451142907
+          ]
+        ]
+      },
+      "Sampled": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.9196754097938538,
+        "return_accuracy": 0.9357631206512451,
+        "final_accuracy": 0.9375,
+        "final_brier": 0.1751336306333542,
+        "confidence": 0.7256672978401184,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.28515625,
+            0.4609375
+          ],
+          [
+            -0.44880726784467695,
+            -0.30825140848755833
+          ]
+        ],
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            -0.03515625,
+            0.03515625
+          ],
+          [
+            -0.011890669888816773,
+            0.07752864677459002
+          ]
+        ]
+      }
+    },
+    "Double noise": {
+      "Gaussian": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.7996488809585571,
+        "return_accuracy": 0.6979498863220215,
+        "final_accuracy": 0.5,
+        "final_brier": 0.678266704082489,
+        "confidence": 0.3357747495174408
+      },
+      "Learned": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.7994495034217834,
+        "return_accuracy": 0.6974943280220032,
+        "final_accuracy": 0.51953125,
+        "final_brier": 0.6815184950828552,
+        "confidence": 0.3291829526424408,
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            -0.02734375,
+            0.0703125
+          ],
+          [
+            -0.009399659465998411,
+            0.016026209155097608
+          ]
+        ]
+      },
+      "Fixed": {
+        "missing": 0.146240234375,
+        "returns": 2195,
+        "link_mass": 0.7738136649131775,
+        "return_accuracy": 0.3289293944835663,
+        "final_accuracy": 0.17578125,
+        "final_brier": 0.8819003701210022,
+        "confidence": 0.2185058444738388
+      }
+    }
+  },
+  "15": {
+    "phase": {
+      "segments": 449,
+      "links": 3443,
+      "resultant": 0.9790872965400691,
+      "mean_cos": 0.978141921189476,
+      "kappa": 23.133522907040046
+    },
+    "Original": {
+      "Forward": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.851446270942688,
+        "return_accuracy": 0.5913574695587158,
+        "final_accuracy": 0.31640625,
+        "final_brier": 0.8024562001228333,
+        "confidence": 0.2530110776424408
+      },
+      "Fixed": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.9489686489105225,
+        "return_accuracy": 0.8074213266372681,
+        "final_accuracy": 0.6640625,
+        "final_brier": 0.4246521294116974,
+        "confidence": 0.6127115488052368,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "Gaussian": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.9340261816978455,
+        "return_accuracy": 0.9788632988929749,
+        "final_accuracy": 0.98046875,
+        "final_brier": 0.0793897807598114,
+        "confidence": 0.8499348163604736,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.234375,
+            0.3984375
+          ],
+          [
+            -0.41291590631008146,
+            -0.273175211250782
+          ]
+        ]
+      },
+      "Motion": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.9125176072120667,
+        "return_accuracy": 0.8539220094680786,
+        "final_accuracy": 0.78125,
+        "final_brier": 0.3380906879901886,
+        "confidence": 0.7810872197151184,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.0390625,
+            0.19140625
+          ],
+          [
+            -0.16790364794433116,
+            -0.0016775303287431564
+          ]
+        ]
+      },
+      "Learned": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.9336347579956055,
+        "return_accuracy": 0.9779239296913147,
+        "final_accuracy": 0.984375,
+        "final_brier": 0.077314592897892,
+        "confidence": 0.851806640625,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.24609375,
+            0.39462890625000036
+          ],
+          [
+            -0.41321728378534317,
+            -0.28149323314428326
+          ]
+        ],
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            -0.0234375,
+            0.03515625
+          ],
+          [
+            -0.02801581481471658,
+            0.02131152991205454
+          ]
+        ]
+      },
+      "Sampled": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.9308458566665649,
+        "return_accuracy": 0.9539690017700195,
+        "final_accuracy": 0.9453125,
+        "final_brier": 0.1488647311925888,
+        "confidence": 0.752197265625,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.21484375,
+            0.3515625
+          ],
+          [
+            -0.33386043161153794,
+            -0.22040372639894484
+          ]
+        ],
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            -0.07421875,
+            0.00390625
+          ],
+          [
+            0.04078742461279035,
+            0.09553561415523291
+          ]
+        ]
+      }
+    },
+    "Double noise": {
+      "Gaussian": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.8168643116950989,
+        "return_accuracy": 0.7003287672996521,
+        "final_accuracy": 0.5390625,
+        "final_brier": 0.6449280381202698,
+        "confidence": 0.371337890625
+      },
+      "Learned": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.8153769969940186,
+        "return_accuracy": 0.6876468062400818,
+        "final_accuracy": 0.4921875,
+        "final_brier": 0.6714443564414978,
+        "confidence": 0.3734537959098816,
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            -0.08984375,
+            -0.00390625
+          ],
+          [
+            0.008269412186928093,
+            0.04754496142268182
+          ]
+        ]
+      },
+      "Fixed": {
+        "missing": 0.142913818359375,
+        "returns": 2129,
+        "link_mass": 0.7790824174880981,
+        "return_accuracy": 0.3654297888278961,
+        "final_accuracy": 0.17578125,
+        "final_brier": 0.8822768330574036,
+        "confidence": 0.2343749850988388
+      }
+    }
+  },
+  "16": {
+    "phase": {
+      "segments": 260,
+      "links": 1044,
+      "resultant": 0.9253121389517377,
+      "mean_cos": 0.9252466533440968,
+      "kappa": 6.974536810731231
+    },
+    "Original": {
+      "Forward": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.8169814348220825,
+        "return_accuracy": 0.46622222661972046,
+        "final_accuracy": 0.2421875,
+        "final_brier": 0.8434787392616272,
+        "confidence": 0.2180989384651184
+      },
+      "Fixed": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.9321574568748474,
+        "return_accuracy": 0.6662222146987915,
+        "final_accuracy": 0.46484375,
+        "final_brier": 0.6630351543426514,
+        "confidence": 0.5074056386947632,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "Gaussian": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.9086943864822388,
+        "return_accuracy": 0.9271110892295837,
+        "final_accuracy": 0.87890625,
+        "final_brier": 0.2081298977136612,
+        "confidence": 0.7635091543197632,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.328125,
+            0.5
+          ],
+          [
+            -0.5358276560902595,
+            -0.371758059412241
+          ]
+        ]
+      },
+      "Motion": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.8868240714073181,
+        "return_accuracy": 0.8422222137451172,
+        "final_accuracy": 0.765625,
+        "final_brier": 0.3882209062576294,
+        "confidence": 0.6978353261947632,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.21875,
+            0.3828125
+          ],
+          [
+            -0.363674633204937,
+            -0.1829048976302147
+          ]
+        ]
+      },
+      "Learned": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.9114260077476501,
+        "return_accuracy": 0.9413333535194397,
+        "final_accuracy": 0.9140625,
+        "final_brier": 0.1828240603208542,
+        "confidence": 0.7726237177848816,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.37109375,
+            0.52734375
+          ],
+          [
+            -0.5625585451722145,
+            -0.398531411588192
+          ]
+        ],
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            0.0078125,
+            0.06640625
+          ],
+          [
+            -0.05829450748860836,
+            0.0023026419221423575
+          ]
+        ]
+      },
+      "Sampled": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.9085555672645569,
+        "return_accuracy": 0.948888897895813,
+        "final_accuracy": 0.91015625,
+        "final_brier": 0.2236870527267456,
+        "confidence": 0.6783854365348816,
+        "accuracy_brier_delta95_vs_fixed": [
+          [
+            0.375,
+            0.51953125
+          ],
+          [
+            -0.5079395785927773,
+            -0.3711467184126377
+          ]
+        ],
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            0.0,
+            0.06640625
+          ],
+          [
+            -0.014808571175672114,
+            0.04220284810289741
+          ]
+        ]
+      }
+    },
+    "Double noise": {
+      "Gaussian": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.7835092544555664,
+        "return_accuracy": 0.6306666731834412,
+        "final_accuracy": 0.4140625,
+        "final_brier": 0.731550395488739,
+        "confidence": 0.3019205927848816
+      },
+      "Learned": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.7849537134170532,
+        "return_accuracy": 0.6475555300712585,
+        "final_accuracy": 0.453125,
+        "final_brier": 0.7171630859375,
+        "confidence": 0.3124999701976776,
+        "accuracy_brier_delta95_vs_gaussian": [
+          [
+            -0.00390625,
+            0.08203125
+          ],
+          [
+            -0.027684449404478072,
+            -0.0003457765560597178
+          ]
+        ]
+      },
+      "Fixed": {
+        "missing": 0.151641845703125,
+        "returns": 2250,
+        "link_mass": 0.7537962794303894,
+        "return_accuracy": 0.3160000145435333,
+        "final_accuracy": 0.16015625,
+        "final_brier": 0.8807745575904846,
+        "confidence": 0.216796875
+      }
+    }
+  }
+}

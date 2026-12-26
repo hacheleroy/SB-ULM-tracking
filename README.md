@@ -8,6 +8,44 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned correction recover identities after 128 frames?
+
+**The new two-sided tracker recovered 93.7% of final identities, up from 55.6% with the earlier correction.** A matched Kalman model with fixed coefficients already reached 93.1%. Most of the gain comes from estimating motion on both sides of a crossing. Fitting the coefficients gave only a small additional change.
+
+![Endpoint accuracy, Brier score and probability of linking a return for six phase sources](results/long_bridge/learned_sweep.png)
+
+| Correction of the same 48 histories | Final accuracy | Final Brier ↓ | Correct link mass on return |
+|---|---:|---:|---:|
+| Forward generator alone | 26.8% | 0.831 | 83.4% |
+| Earlier two sweeps (Fixed) | 55.6% | 0.562 | 93.8% |
+| Kalman with fixed weights (Gaussian) | 93.1% | 0.142 | 92.3% |
+| Learned motion terms alone in correction | 75.9% | 0.384 | 89.9% |
+| Learned motion and IQ, best move | 93.7% | 0.142 | 92.4% |
+| Learned motion and IQ, sampled move | 93.6% | 0.175 | 92.1% |
+
+Each row averages six source-specific scores for ULMShare mice 11–16. Each source supplies measured phase increments for 32 simulated scenes with eight bubbles, temporary absences and 128 frames. The dotted line separates the three additional sources. Positions and identities are simulated. Return mass measures the fraction of histories that link a reappearing bubble to its last detection. Better endpoint decisions did not improve that local metric over the earlier correction.
+
+**Training.** At each cut, two Kalman filters predict positions and velocities from opposite sides. A conditional softmax compares keeping the tracks with 28 possible pairwise suffix exchanges. We fit five coefficients on 256 separate 40-frame simulations with phase blocks from mouse 10. Features describe normalized position and velocity errors, uncertainty, phase mismatch and elapsed time. Both sweeps preserve bijections. The motion control removes phase and log-gap features only from the correction. The forward generator still uses IQ.
+
+**Stress test.** On sources 14–16, doubling localization noise without retuning the filter reduced learned accuracy from 94.5% to 48.8%. The Gaussian control reached 48.4% and the earlier correction 17.1% under the same perturbation.
+
+**Probabilities across whole paths.** In a separate experiment we weight each complete corrected history by exp(β × mean agreement with all draws at visible detections). Selecting β = 32 by endpoint Brier loss on 32 new mouse-10 simulations preserves one-to-one constraints across time. Across 96 fresh scenes using sources 14–16, mean endpoint Brier fell from 0.130 to 0.108, visible-detection Brier from 0.068 to 0.054 and accuracy increased from 93.8% to 94.1%. Mean confidence rose from 84.2% to 95.3%. Two of the three source-specific bootstrap intervals for the Brier change include zero. The weights retain about 32 effective histories out of 48 and do not guarantee an exact posterior.
+
+[Algorithm](src/sbulm/learned_sweep.py) · [Paired scores and intervals](results/long_bridge/learned_sweep.json) · [Noise control](results/long_bridge/sweep_control.json) · [History weights](results/long_bridge/history_weights.json)
+
+Use the acquisition dependencies below. The first three commands populate the local cache of 96 beamformed frames per source from NVIDIA Open-H-RF, ULMShare acquisition 1.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.gap_bridge ../mouse-cache
+python -m sbulm.heldout_phase ../mouse-cache
+python -m sbulm.extra_iq ../mouse-cache
+python -m unittest discover -s tests -p test_learned_sweep.py
+python -m sbulm.learned_sweep ../mouse-cache
+python -m sbulm.sweep_control ../mouse-cache
+python -m sbulm.history_weights ../mouse-cache
+```
+
 ## Can later observations repair identity swaps?
 
 **Two passes through each sampled history roughly doubled final identity accuracy at 128 frames.** A separate phase source from mouse 13 reproduced the improvement. The test uses measured phase increments and simulated trajectories with temporary gaps.
