@@ -8,6 +8,33 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can we sample long tracks without losing most of the particles?
+
+**Anticipating the next visible phase mark kept about 468 of 512 effective samples at 128 frames.** Applying the phase correction only at the end left fewer than three. Both methods target the same distribution over paths.
+
+![Effective sample size, error against exact probabilities and identity score](results/long_bridge/gap.png)
+
+Solid lines use mouse 11 and dashed lines use mouse 12. The reference sums over all permutations. The exact sampler uses its backward messages. The adapted sampler combines learned local messages with a backward recursion over the previous link and the cumulative permutation since the last visible mark. We correct the remaining approximation by importance weighting.
+
+| Phase source | Frames | Median effective samples, terminal → adapted | Mean total variation, terminal → adapted |
+|---|---:|---:|---:|
+| Mouse 11 | 64 | 16.4 → 492.7 | 0.167 → 0.026 |
+| Mouse 12 | 64 | 13.7 → 489.0 | 0.201 → 0.025 |
+| Mouse 11 | 128 | 2.9 → 467.4 | 0.381 → 0.026 |
+| Mouse 12 | 128 | 2.4 → 468.2 | 0.414 → 0.027 |
+
+**The remaining ambiguity is substantial.** At 128 frames the exact exit-identity Brier scores were 0.662 and 0.663, close to the uniform prediction of 0.667. More reliable sampling alone cannot recover lost identity information.
+
+We trained on 768 synthetic 24-frame scenes with increments from mouse 10. For each test animal and length we generated 128 independent scenes with three targets. Positions and identities are simulated. Phase increments are resampled in blocks from 96 measured frames per animal, so a 128-frame trial is a hybrid simulation. Mouse 12 contributed 2,292 links across 563 segments (resultant length 0.939). The three-target recursion is tractable enough to check against an exact filter. Scalability to crowded images remains open.
+
+Use the dependencies and [ULMShare attribution](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare) below. This script caches acquisition 1 of mice 10–12 locally using ranged reads. [All scores](results/long_bridge/gap.json).
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m unittest discover -s tests -p test_gap_bridge.py
+python -m sbulm.gap_bridge ../mouse-cache
+```
+
 ## Can phase link tracks across an unresolved crossing?
 
 **Measured echoes, simulated identity labels.** We beamformed 96 frames from each of two ULMShare mouse acquisitions. After removing three singular modes, the mean resultant length of the phase increments was 0.935 (902 links, mouse 10) and 0.948 (756 links, mouse 11). The estimate depends on detection and filtering. Removing six modes changed these numbers to 0.608 and 0.935. Residual tissue and selection of persistent peaks may contribute.
