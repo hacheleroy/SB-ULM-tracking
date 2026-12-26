@@ -1,0 +1,175 @@
+{
+  "scenes": 32,
+  "paths": 48,
+  "coefficients": {
+    "Position": [
+      -2.1724698543548584,
+      -1.6953346729278564,
+      -0.0,
+      -3.9876749515533447,
+      -1.077695369720459
+    ],
+    "Causal IQ": [
+      -2.410168409347534,
+      -1.9492510557174683,
+      -6.680737018585205,
+      -4.338260650634766,
+      -0.0
+    ],
+    "Bridge IQ": [
+      -2.259655714035034,
+      -1.6291141510009766,
+      -6.660318374633789,
+      -4.573371410369873,
+      -1.0026178359985352
+    ]
+  },
+  "scores": {
+    "11_64": {
+      "Position": {
+        "missing": 0.146728515625,
+        "returns": 1057,
+        "link_mass": 0.669524610042572,
+        "return_accuracy": 0.3822138011455536,
+        "final_accuracy": 0.21875,
+        "final_brier": 0.8563502430915833
+      },
+      "Causal IQ": {
+        "missing": 0.146728515625,
+        "returns": 1057,
+        "link_mass": 0.8261392116546631,
+        "return_accuracy": 0.6887417435646057,
+        "final_accuracy": 0.5234375,
+        "final_brier": 0.6543510556221008
+      },
+      "Bridge IQ": {
+        "missing": 0.146728515625,
+        "returns": 1057,
+        "link_mass": 0.8328602910041809,
+        "return_accuracy": 0.7161778807640076,
+        "final_accuracy": 0.53125,
+        "final_brier": 0.6513332724571228
+      }
+    },
+    "11_128": {
+      "Position": {
+        "missing": 0.1444091796875,
+        "returns": 2192,
+        "link_mass": 0.6843445301055908,
+        "return_accuracy": 0.2700729966163635,
+        "final_accuracy": 0.12109375,
+        "final_brier": 0.9015672206878662
+      },
+      "Causal IQ": {
+        "missing": 0.1444091796875,
+        "returns": 2192,
+        "link_mass": 0.8373345732688904,
+        "return_accuracy": 0.485401451587677,
+        "final_accuracy": 0.1953125,
+        "final_brier": 0.8429056406021118
+      },
+      "Bridge IQ": {
+        "missing": 0.1444091796875,
+        "returns": 2192,
+        "link_mass": 0.8426475524902344,
+        "return_accuracy": 0.5196167826652527,
+        "final_accuracy": 0.27734375,
+        "final_brier": 0.8340047597885132
+      }
+    },
+    "12_64": {
+      "Position": {
+        "missing": 0.1470947265625,
+        "returns": 1098,
+        "link_mass": 0.6793222427368164,
+        "return_accuracy": 0.3679417073726654,
+        "final_accuracy": 0.16015625,
+        "final_brier": 0.869866132736206
+      },
+      "Causal IQ": {
+        "missing": 0.1470947265625,
+        "returns": 1098,
+        "link_mass": 0.8230116367340088,
+        "return_accuracy": 0.631147563457489,
+        "final_accuracy": 0.46484375,
+        "final_brier": 0.6708272099494934
+      },
+      "Bridge IQ": {
+        "missing": 0.1470947265625,
+        "returns": 1098,
+        "link_mass": 0.8291590213775635,
+        "return_accuracy": 0.6511839628219604,
+        "final_accuracy": 0.484375,
+        "final_brier": 0.6548868417739868
+      }
+    },
+    "12_128": {
+      "Position": {
+        "missing": 0.15277099609375,
+        "returns": 2274,
+        "link_mass": 0.6823695302009583,
+        "return_accuracy": 0.2576957046985626,
+        "final_accuracy": 0.1015625,
+        "final_brier": 0.894290566444397
+      },
+      "Causal IQ": {
+        "missing": 0.15277099609375,
+        "returns": 2274,
+        "link_mass": 0.8128939270973206,
+        "return_accuracy": 0.4410730004310608,
+        "final_accuracy": 0.18359375,
+        "final_brier": 0.8494601845741272
+      },
+      "Bridge IQ": {
+        "missing": 0.15277099609375,
+        "returns": 2274,
+        "link_mass": 0.8182809352874756,
+        "return_accuracy": 0.4560246169567108,
+        "final_accuracy": 0.24609375,
+        "final_brier": 0.8434754014015198
+      }
+    }
+  },
+  "bridge_minus_control_final_accuracy_95": {
+    "11_64": {
+      "Position": [
+        0.2265625,
+        0.3984375
+      ],
+      "Causal IQ": [
+        -0.03515625,
+        0.05078125
+      ]
+    },
+    "11_128": {
+      "Position": [
+        0.0859375,
+        0.2265625
+      ],
+      "Causal IQ": [
+        0.03125,
+        0.12890625
+      ]
+    },
+    "12_64": {
+      "Position": [
+        0.25,
+        0.3984375
+      ],
+      "Causal IQ": [
+        -0.03515625,
+        0.078125
+      ]
+    },
+    "12_128": {
+      "Position": [
+        0.08984375,
+        0.19921875
+      ],
+      "Causal IQ": [
+        -0.00390625,
+        0.12890625
+      ]
+    }
+  }
+}

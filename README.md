@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can eight tracks keep their identities through repeated gaps?
+
+**The phase signal helps reconnect detections. Earlier swaps still accumulate.** After a missed detection, 82–84% of sampled paths reconnected the correct pair on 128-frame sequences. Only 25–28% of final detections retained the correct starting identity.
+
+![Local reconnection, identity on return and final identity for eight targets](results/long_bridge/returns.png)
+
+| Phase source | Frames | Returns | Position only | Causal IQ | IQ with lookahead |
+|---|---:|---:|---:|---:|---:|
+| Mouse 11 | 64 | 1,057 | 21.9% | 52.3% | 53.1% |
+| Mouse 12 | 64 | 1,098 | 16.0% | 46.5% | 48.4% |
+| Mouse 11 | 128 | 2,192 | 12.1% | 19.5% | 27.7% |
+| Mouse 12 | 128 | 2,274 | 10.2% | 18.4% | 24.6% |
+
+The last three columns report final identity accuracy from marginal modes. Uniform guessing gives 12.5%. At 128 frames, the paired 95% bootstrap intervals for the gain over causal IQ were [+3.1, +12.9] and [−0.4, +12.9] percentage points, resampling whole scenes. These intervals describe simulation variability with each fixed phase source.
+
+**Experiment.** Eight persistent targets move through noisy crossings. Each visible target has an 8% chance of dropping out, and each missing one a 45% chance of returning per frame. Endpoints are visible. Roughly 15% of detections are missing. We trained on 128 synthetic 40-frame sequences with phase increments from mouse 10. Each test cell uses 32 fresh scenes and 48 sampled association histories per scene. ULMShare supplies blocks of phase increments from 96 measured frames per mouse. Positions, gaps and identities are synthetic.
+
+**Model.** A new conditional sampler maintains eight track states. It learns association scores from teacher-forced histories, including elapsed time, motion, phase change and distance to a plausible next observation. Four rounds of row and column normalization balance competition for detections. Dummy rows allow missed observations. Sampling without replacement enforces unique assignments. The causal control drops lookahead. The position control retains lookahead and omits phase. This approximate bridge has no exact posterior correction. It handles temporary gaps with a fixed population. Births, permanent exits and clutter remain open.
+
+[Scores and paired intervals](results/long_bridge/returns.json) · [Code](src/sbulm/long_crowd.py)
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m unittest discover -s tests -p test_long_crowd.py
+# Use the ULMShare cache and dependencies described below
+python -m sbulm.gap_bridge ../mouse-cache
+python -m sbulm.long_crowd ../mouse-cache
+```
+
 ## Can a bridge trained on five targets handle eight?
 
 **A learned proposal kept 71–75 effective paths out of 128 at eight targets.** The same sampler with fixed normalization kept about 32. We also checked the exit probabilities against an exact calculation.
