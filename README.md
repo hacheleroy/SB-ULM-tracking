@@ -8,6 +8,39 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a bridge trained on five targets handle eight?
+
+**A learned proposal kept 71–75 effective paths out of 128 at eight targets.** The same sampler with fixed normalization kept about 32. We also checked the exit probabilities against an exact calculation.
+
+![Exit probability error and effective sample size by target count](results/long_bridge/crowd.png)
+
+The experiment isolates one crossing in three frames. The middle phase is hidden. Each candidate connects a starting detection to a middle and an exit detection. Its score combines velocity, acceleration and the phase change between endpoints. A draw must use every detection exactly once.
+
+| Phase source, 8 targets | Proposal | Median ESS | Mean total variation | Identity Brier |
+|---|---|---:|---:|---:|
+| Mouse 11 | Local | 5.5 | 0.232 | 0.599 |
+| Mouse 11 | Fixed balancing | 32.3 | 0.072 | 0.438 |
+| Mouse 11 | Learned | **70.6** | **0.060** | **0.428** |
+| Mouse 12 | Local | 7.4 | 0.216 | 0.550 |
+| Mouse 12 | Fixed balancing | 32.1 | 0.069 | 0.453 |
+| Mouse 12 | Learned | **75.4** | **0.064** | **0.442** |
+
+Solid lines use mouse 11 and dashed lines use mouse 12. Lower total variation means better agreement with exact marginal probabilities. Exact Brier scores at eight targets were 0.424 and 0.439.
+
+We trained 16 shared parameters on 2,048 simulated crossings with 2–5 targets and measured phase increments from mouse 10. Five rounds of normalization estimate competition for middle and exit detections. The learned temperature and update sizes minimize cross-entropy against exact first-link pair probabilities. The sampler repeats the model on the remaining detections, then corrects each path by importance weighting. It uses a cubic score tensor at each step. Only the teacher and evaluation use the exponential subset recursion.
+
+Each test cell contains 48 simulated scenes. ULMShare supplies phase increments, while geometry and identities remain synthetic. The longer sequences below test a separate three-target model. Combining large crowds and long gaps is still open.
+
+Use the environment and ULMShare cache described below. [Results and fitted parameters](results/long_bridge/crowd.json) · [Code](src/sbulm/crowd_bridge.py)
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m unittest discover -s tests -p test_crowd_bridge.py
+# Run gap_bridge first if the cache lacks the three IQ arrays.
+python -m sbulm.gap_bridge ../mouse-cache
+python -m sbulm.crowd_bridge ../mouse-cache
+```
+
 ## Can we sample long tracks without losing most of the particles?
 
 **Anticipating the next visible phase mark kept about 468 of 512 effective samples at 128 frames.** Applying the phase correction only at the end left fewer than three. Both methods target the same distribution over paths.
