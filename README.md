@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can one move change many identities?
+
+**A learned proposal reassigns up to 12 of 16 tracks at a single cut, but moves too rarely to compete with pair exchanges.** Starting from identical draws (Brier 0.9577), the pair sampler reaches 0.8552 after four more passes. The global sampler reaches 0.9555.
+
+![Identity error, accepted moves by size and cost for four passes](results/long_bridge/global_cut.png)
+
+| Update | Endpoint Brier | Correct identity | Changed cuts | CPU s / batch |
+|---|---:|---:|---:|---:|
+| Pair exchanges | 0.8552 | 29.17% | 22.694% | 3.04 |
+| Balanced permutation | 0.9528 | 15.10% | 0.202% | 4.69 |
+| Learned permutation | 0.9555 | 15.02% | 0.104% | 4.55 |
+| Learned after MAP warmup (Post) | 0.9553 | 15.02% | 0.119% | 4.85 |
+| Repeated local MAP | 0.7873 | 37.41% | 12.973% | 3.33 |
+
+**Proposal.** Visit suffixes in a uniform random order and sample a distinct prefix for each. Logits combine row log probabilities and their values after one and five rounds of column and row normalization. Balanced uses the last feature alone. Learn the three coefficients by penalized likelihood on 1,536 ambiguous eight-track cuts, drawing once per cut from all 40,320 assignments. Training uses phase increments from mice 10–12. Post repeats training with two local MAP passes before collecting cuts, an exploratory response to low mobility. Each sampler uses the same test initialization.
+
+**Correction.** For a fixed visit order, the proposal depends on the two sets of track segments. Relabeling the prefixes permutes its logits. Evaluate the old and proposed assignment probabilities with the same order and include their ratio in the Metropolis test. A four-track enumeration checks detailed balance. Optimization is a decision control whose frequencies do not establish posterior sampling.
+
+**Transfer.** We use 72 new simulated scenes with 16 tracks, 128 frames, intermittent visibility, localization SD 0.13 and phase increments from ULMShare mice 14–19. Each batch of 12 scenes uses 12 chains per scene and excludes the shared two-pass initialization from timing. Of 438,912 cuts, 285 learned updates change at least four tracks, versus 192 balanced and 316 Post. The paired scene bootstrap 95% interval for learned minus pair Brier is [+0.0850, +0.1157], conditional on the six phase sources. A large accepted move need not indicate a distinct posterior mode.
+
+[Proposal](src/sbulm/global_cut.py) · [Report](src/sbulm/cut_report.py) · [Per-scene scores and move counts](results/long_bridge/global_cut.json)
+
+After preparing the mixture weights below, use the same environment and run
+
+```bash
+python -m sbulm.global_cut ../mouse-cache
+python -m sbulm.global_cut ../mouse-cache --post
+python -m sbulm.cut_report ../mouse-cache
+```
+
 ## Can a mixture of assignments improve the starting distribution?
 
 **The sampling correction helps, but learned weights provide little extra benefit at six seconds.** After two initialization passes the learned mixture scores 0.953. Two more sampling passes reduce Brier to 0.871. Repeated local optimization remains strongest for endpoint decisions.
