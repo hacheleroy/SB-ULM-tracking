@@ -8,6 +8,41 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can one learned pass approximate a longer sampler?
+
+**Reweighting complete histories after one forward–backward pair almost matched two pairs on final Brier score.** Eight pairs still recovered more identities. Two independent banks of 24 chains still disagreed after eight pairs, so we use a finite reference and make no convergence claim.
+
+![Distance to a separate bank, Brier score and calibration error after one to eight pairs](results/long_bridge/distill.png)
+
+| Method | Final accuracy | Brier ↓ | Endpoint TV ↓ | Calibration error ↓ |
+|---|---:|---:|---:|---:|
+| One pair | 70.7% | 0.441 | 0.289 | 0.177 |
+| One pair with learned weights | 73.1% | 0.382 | 0.227 | 0.092 |
+| Two pairs | 75.2% | 0.380 | 0.214 | 0.148 |
+| Four pairs | 76.4% | 0.337 | 0.162 | 0.085 |
+| Eight pairs | 78.6% | 0.302 | 0.143 | 0.074 |
+
+**Training.** The teacher estimates marginals with 24 separate chains after eight pairs. A shared 3–12–1 network scores 24 one-pair histories using motion and phase evidence at fixed SD 0.13, average agreement at eight checkpoints and agreement at the endpoint. Softmax weights over entire permutations preserve one-to-one assignments. The loss matches the teacher on visible detections every 16 frames and separately at the endpoint, with equal weight. It uses no true identity labels. Reweighting can bias the target and cannot recover missing hypotheses. Mean effective bank size was 16.1 of 24. We count sweeps, without claiming a wall-clock speedup.
+
+**Evaluation.** Each split contains 72 new simulated scenes of eight targets over 128 frames with gaps. Only phase increments come from real [ULMShare](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare) IQ (Rauby et al., CC BY 4.0). Mice 10–12 supply training phases, 14–16 test phases at localization SD 0.13. Total variation (TV) compares each detection's identity probabilities to the separate teacher. Calibration uses ten equal-width confidence bins. The paired scene bootstrap 95% interval for the Brier change versus one pair is [−0.073, −0.045].
+
+**Stress test.** With phases from new mice 17–19 and SD 0.16, outside the noise grid, learned weights reduce Brier from 0.612 to 0.558. The accuracy change from 55.9% to 57.5% remains uncertain (95% interval −1.0 to +4.2 points). Eight pairs reach 69.4%. Both noise level and phase source change. These simulations do not establish calibration on real trajectories.
+
+[Training and scoring](src/sbulm/distill_eval.py) · [Weights and metrics](results/long_bridge/distill.json) · [Stress test](results/long_bridge/distill_stress.json)
+
+Use the acquisition dependencies and cache for mice 10–12 and 14–16 described below. Run from the repository root.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.stress_iq ../mouse-cache
+python -m sbulm.association_bridge ../mouse-cache 10
+for m in 10 11 12 14 15 16 17 18 19
+do
+    python -m sbulm.distill ../mouse-cache "$m"
+done
+python -m sbulm.distill_eval ../mouse-cache
+```
+
 ## Can a probabilistic bridge tolerate localization errors?
 
 **With twice the localization noise, four forward–backward pairs recovered 82.2% of final identities.** The previous Kalman correction reached 48.4%, or 52.7% when supplied with the true noise variance. The new sampler starts from the original Kalman histories. Its final probabilities still depend on how long the chains run.
