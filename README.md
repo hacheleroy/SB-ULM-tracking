@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned transition explore more associations?
+
+**A learned proposal accepts 21.7 exchanges per chain in one forward–backward pair, up from 13.1.** On 72 simulated scenes at localization SD 0.13, final accuracy rises from 70.7% to 75.5%. Simply multiplying the original exchange rates by 16 already reaches 73.6%.
+
+![Accepted exchanges, distance to a separate bank and final Brier](results/long_bridge/kernel.png)
+
+| One pair | Accuracy | Brier ↓ | Final TV ↓ | Calibration error ↓ |
+|---|---:|---:|---:|---:|
+| Original Barker | 70.7% | 0.441 | 0.289 | 0.177 |
+| Fixed ×16 | 73.6% | 0.403 | 0.248 | 0.164 |
+| Learned | 75.5% | 0.399 | 0.239 | 0.182 |
+
+**Learning the move.** At each cut, 28 candidate swaps compete with a unit stay rate. We multiply each Barker rate by the exponential of a learned quadratic in log(1 + absolute log odds), clipping its log value to [−5, 6]. This even factor leaves the forward/reverse ratio unchanged. We retain the Metropolis correction for the change in total rate. Tests enumerate all 24 four-target states and check detailed balance. We fit three coefficients on 41,627 nontrivial cuts from 36 separate simulations using ULMShare phase blocks from mice 10–12. The objective rewards expected accepted moves and positive log probability gains. It uses no test labels.
+
+**What improves?** We replay the following distillation benchmark and reproduce its original chains exactly. With eight targets and 128 frames, each direction visits all 127 cuts. Total variation (TV) compares final marginals from 24 chains with a separate 24-chain bank after eight pairs. The paired scene bootstrap 95% interval for the Brier change is [−0.062, −0.021] against Barker and [−0.016, +0.008] against fixed ×16. Calibration does not improve. More accepted moves do not establish convergence or a runtime speedup.
+
+At SD 0.16 with phases from mice 17–19, one learned pair reduces Brier from 0.612 to 0.561. At two pairs the fixed control scores 0.502 compared with 0.513 for the learned rule. Positions, gaps and identities remain simulated. Only phase marks derive from measured IQ. The historical reweighting experiment below is separate.
+
+[Transition code](src/sbulm/transition_learning.py) · [Coefficients, both noise levels and bootstrap intervals](results/long_bridge/kernel.json)
+
+First generate the motion fit and distillation banks below. Then run from the project root.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.transition_learning ../mouse-cache
+for m in 14 15 16 17 18 19
+do
+    python -m sbulm.transition_learning ../mouse-cache "$m"
+done
+python -m sbulm.transition_report ../mouse-cache
+```
+
 ## Can one learned pass approximate a longer sampler?
 
 **Reweighting complete histories after one forward–backward pair almost matched two pairs on final Brier score.** Eight pairs still recovered more identities. Two independent banks of 24 chains still disagreed after eight pairs, so we use a finite reference and make no convergence claim.
