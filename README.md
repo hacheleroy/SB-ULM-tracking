@@ -8,6 +8,39 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do three-track moves improve association probabilities?
+
+**After one forward and backward sweep, the final Brier score falls from 0.404 to 0.375 when the learned sampler can exchange three suffixes at once.** This costs about 18% more time per batch. Lower Brier means better probability forecasts. It does not guarantee better calibration in every setting.
+
+![Brier score, calibration error and runtime for one or two sweep pairs](results/long_bridge/cycles.png)
+
+| One pair, localization SD 0.13 | Final accuracy | Brier ↓ | ECE ↓ | Seconds per batch |
+|---|---:|---:|---:|---:|
+| Pair swaps ×16 | 74.0% | 0.414 | 0.176 | 2.24 |
+| Swaps and cycles ×16 | 75.7% | 0.402 | 0.184 | 2.30 |
+| Learned swaps | 72.4% | 0.404 | 0.150 | 2.26 |
+| Learned swaps and cycles | 76.6% | 0.375 | 0.157 | 2.67 |
+
+**Training.** A third bubble can now change identity in the same proposal. The 28 swaps and 112 directed three-cycles have separate learned rate functions by order. Each function multiplies the Barker rate by an even factor, with the same factor for the inverse move. Metropolis correction accounts for both normalizers. Tests check detailed balance for all 140 moves on random cut matrices.
+
+We supervise one-step assignment probabilities on 4,096 informative cuts from 36 simulated scenes with ULMShare phases from mice 10–12. Enumerating all 40,320 assignments gives exact local conditional marginals. Training minimizes squared marginal error plus 0.2 times absolute error. The pair-only ablation uses the same cuts and objective. Enumeration is confined to training.
+
+**Evaluation.** Each noise level uses 72 scenes, eight simulated tracks with gaps, 128 frames and measured phase increments (mice 14–16 or 17–19). Each timed batch runs 24 scenes with 24 chains each, excluding initialization. Concurrent CPU timings are indicative. This smaller batch changes random draws relative to the previous 48-chain run. The eight-pair comparison bank remains separate and finite. The paired scene bootstrap 95% interval for the one-pair Brier change versus learned swaps is [−0.043, −0.014]. At SD 0.16 Brier falls from 0.554 to 0.523. After two pairs at SD 0.13, ECE falls from 0.113 to 0.093. These tests do not establish convergence at equal wall time or accuracy on real bubble identities.
+
+[Transition code](src/sbulm/collective.py) · [Scores and intervals](results/long_bridge/cycles.json)
+
+Use the earlier motion fit, IQ caches and distillation banks described below.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.collective ../mouse-cache
+for m in 14 15 16 17 18 19
+do
+    python -m sbulm.collective ../mouse-cache "$m"
+done
+python -m sbulm.collective_report ../mouse-cache
+```
+
 ## Can a learned transition explore more associations?
 
 **A learned proposal accepts 21.7 exchanges per chain in one forward–backward pair, up from 13.1.** On 72 simulated scenes at localization SD 0.13, final accuracy rises from 70.7% to 75.5%. Simply multiplying the original exchange rates by 16 already reaches 73.6%.

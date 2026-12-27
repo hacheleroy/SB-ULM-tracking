@@ -49,7 +49,7 @@ def move(m, current, rng, w):
     return torch.where(take[:, None], p, current), take.sum().item()
 
 
-def sweep(obs, vis, hist, params, rng, reverse=False, w=None, collect=None):
+def sweep(obs, vis, hist, params, rng, reverse=False, w=None, collect=None, step=move):
     b, T, k, n = hist.shape
     h = hist.transpose(0, 1).reshape(T, b * k, n)
     y, m = (v.repeat_interleave(k, 0).transpose(0, 1) for v in (obs.double(), vis))
@@ -73,7 +73,7 @@ def sweep(obs, vis, hist, params, rng, reverse=False, w=None, collect=None):
         m = logp.gather(1, current[:, :, None].expand_as(logp))
         if collect is not None:
             collect.append(m.float())
-        current, num = move(m, current, rng, w)
+        current, num = step(m, current, rng, w)
         moves += num
         seq.append(current.gather(1, h[t]))
         z, ok = ab.align(raw[t], mask[t], current)
