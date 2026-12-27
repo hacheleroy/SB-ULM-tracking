@@ -8,6 +8,39 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a probabilistic bridge tolerate localization errors?
+
+**With twice the localization noise, four forward–backward pairs recovered 82.2% of final identities.** The previous Kalman correction reached 48.4%, or 52.7% when supplied with the true noise variance. The new sampler starts from the original Kalman histories. Its final probabilities still depend on how long the chains run.
+
+![Final identification, Brier score and noise sensitivity of the association bridge](results/long_bridge/association_bridge.png)
+
+| Noise SD | Original Kalman | Fixed bridge, 1 pair | Adaptive, 1 pair | Adaptive, 2 pairs | Brier, Kalman → adaptive 2 |
+|---|---:|---:|---:|---:|---:|
+| 0.065 | 93.2% | 94.7% | 95.6% | 95.8% | 0.143 → 0.094 |
+| 0.0975 | 77.0% | 85.4% | 87.5% | 89.2% | 0.411 → 0.209 |
+| 0.130 | 48.4% | 64.8% | 72.8% | 79.3% | 0.685 → 0.381 |
+
+**Protocol.** Each row replays 96 scenes with eight simulated bubbles, 128 frames, temporary absences and 48 joint histories per scene. Phase increments come from ULMShare mice 14–16. Coordinates, identities and noise are simulated. The three noise levels are in simulator units. We fit a stationary damped rotation by marginal likelihood on 96 separate 40-frame simulations with mouse 10 phase blocks. The phase model uses a von Mises concentration estimated on mouse 10 and divided by gap length.
+
+**Sampling.** At each cut, forward and reverse Gaussian messages give the relative probability of stitching track segments. We include phase and detection persistence. For log odds d of exchanging two suffixes we propose with rate sigmoid(d), plus a unit stay rate. Accepting with min(1, Z_before / Z_after) corrects the change in total rate Z. Adaptive runs also draw a shared noise variance per history from its three-point conditional distribution before each sweep. One pair visits every cut in both directions. Each update preserves the specified model distribution. Tests compare all six permutations at each cut in a three-track example against the full joint and verify detailed balance.
+
+**Limits.** At SD 0.130, four pairs reduce endpoint Brier to 0.317 but mean confidence is only 64.3% for 82.2% accuracy. On 48 separate scenes at SD 0.160, outside the noise grid, four pairs reach 66.9% versus 33.3% for retuned Kalman. Invariance cannot establish convergence, and the assumed model differs from the simulator. The experiment does not validate real bubble identities.
+
+[Sampler](src/sbulm/association_bridge.py) · [Paired controls](src/sbulm/bridge_checks.py) · [Per-source scores and scene bootstrap intervals](results/long_bridge/association_bridge.json)
+
+Populate the cache with mouse 10 and mice 14–16 as described below, then run from the project root.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m unittest discover -s tests -p test_association_bridge.py
+python -m sbulm.association_bridge ../mouse-cache 10
+for mouse in 14 15 16; do
+  python -m sbulm.association_bridge ../mouse-cache "$mouse"
+  python -m sbulm.bridge_checks ../mouse-cache "$mouse"
+done
+python -m sbulm.bridge_checks ../mouse-cache
+```
+
 ## Can a learned correction recover identities after 128 frames?
 
 **The new two-sided tracker recovered 93.7% of final identities, up from 55.6% with the earlier correction.** A matched Kalman model with fixed coefficients already reached 93.1%. Most of the gain comes from estimating motion on both sides of a crossing. Fitting the coefficients gave only a small additional change.
