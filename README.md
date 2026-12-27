@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do intermediate distributions help reassociate tracks?
+
+**A three-step path changes four or more identities 9,839 times, versus 234 for the previous global proposal in the same 329,184 cuts.** Three ordinary exchanges achieve 9,872 such changes. At equal pass count their Brier scores are almost identical. With a five-second budget the simpler three-exchange control wins among the samplers.
+
+![Learned temperature schedule, accepted changes and endpoint Brier scores](results/long_bridge/tempered_cut.png)
+
+| Cut update | Changed cuts, 3 passes | Brier, 3 passes | Brier, 5 s | Accuracy, 5 s |
+|---|---:|---:|---:|---:|
+| Pair | 25.063% | 0.8817 | 0.8619 | 27.95% |
+| Triple | 25.848% | 0.8735 | 0.8577 | 26.91% |
+| Tempered path | 25.685% | 0.8735 | 0.8759 | 27.00% |
+| Whole permutation | 0.110% | 0.9601 | 0.9609 | 13.45% |
+| Repeated MAP | 16.363% | 0.8193 | 0.7946 | 36.37% |
+
+**What the path learns.** At a temporal cut, the pair kernel visits inverse temperatures (1 + β)/2, β, (1 + β)/2. For each accepted pair step at inverse temperature b, accumulate (1 − b) times the change in the original log score. Accept the whole path with probability min(1, exp(sum)). This is the forward/reverse correction for a palindrome of reversible kernels, including stays. Each of four bins of mean column ambiguity uses a schedule chosen on 54,864 training cuts from 36 simulations with ULMShare phase increments from mice 10–12. The bin statistic is invariant to prefix permutation. We maximize estimated accepted squared Hamming distance over five choices from 0.15 to 0.95. All bins select 0.95, the least heating available. Triple holds β at one.
+
+**Exact check.** On 64 random four-track matrices we enumerate all 24 states and every three-step path. Starting at the exact target, one uncorrected update at β = 0.35 shifts the law by 0.1820 in mean total variation. At 0.95 the drift is 0.0103. Correction reduces both below 10⁻¹². Starting instead at the mode, five corrected paths at 0.95 still leave 0.0133 mean total variation. The check concerns a single cut, with no convergence claim for entire tracks.
+
+**Evaluation.** We simulate 72 new scenes of 16 tracks over 128 frames with gaps, localization SD 0.13 and measured phase increments from mice 14–19. Twelve chains per scene share the earlier mixture initialization. The five-second allowance applies to each batch of 12 scenes, on one CPU thread after initialization, counting complete passes. Hardware affects the pass count. MAP is an optimization control. Its frequencies across starts have no posterior guarantee.
+
+**Uncertainty.** The shared initial Brier score is 0.9611. A paired bootstrap over scenes gives a 95% interval of [−0.0110, +0.0109] for tempered minus Triple at three passes and [+0.0044, +0.0315] at five seconds. The intervals condition on the measured phase sources and observed runtime. Tempering accepts 98.50% of proposed nonidentity paths at three passes. A large net reassignment need not correspond to a distinct mode.
+
+[Path and training](src/sbulm/tempered_cut.py) · [Exact enumeration](src/sbulm/exact_temper.py) · [Timings and per-scene scores](results/long_bridge/tempered_cut.json)
+
+Prepare the IQ caches, motion fit and mixture weights as below, then run
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.tempered_cut ../mouse-cache
+python -m sbulm.temper_report ../mouse-cache
+```
+
 ## Can one move change many identities?
 
 **A learned proposal reassigns up to 12 of 16 tracks at a single cut, but moves too rarely to compete with pair exchanges.** Starting from identical draws (Brier 0.9577), the pair sampler reaches 0.8552 after four more passes. The global sampler reaches 0.9555.
