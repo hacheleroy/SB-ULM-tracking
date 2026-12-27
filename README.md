@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a mixture of assignments improve the starting distribution?
+
+**The sampling correction helps, but learned weights provide little extra benefit at six seconds.** After two initialization passes the learned mixture scores 0.953. Two more sampling passes reduce Brier to 0.871. Repeated local optimization remains strongest for endpoint decisions.
+
+![Identity Brier score, accuracy and number of identities sampled for each detection](results/long_bridge/mode_start.png)
+
+| Initialization and update | Brier after 2 passes | After 4 | After 6 CPU s | Accuracy at 6 s | ECE at 6 s |
+|---|---:|---:|---:|---:|---:|
+| Local MAP then swaps | 0.9527 | 0.8785 | 0.8314 | 32.47% | 0.0710 |
+| Uniform mixture then swaps | 0.9473 | 0.8790 | 0.8348 | 31.25% | 0.0635 |
+| Learned mixture then swaps | 0.9527 | 0.8710 | 0.8288 | 31.34% | 0.0601 |
+| Repeated local MAP | 0.9527 | 0.8271 | 0.7812 | 38.89% | 0.0650 |
+
+**Training.** Each chain starts from the same randomized lookahead procedure as the 16-track benchmark below. Two Hungarian sweeps use a chain-specific multiplier on IQ phase concentration and additive Gumbel noise on the assignment scores. The four (multiplier, noise scale) settings are (0.35, 0.20), (1, 0), (1, 0.45) and (2, 0.20). On 36 training scenes with ULMShare phase increments from mice 10–12, we minimize endpoint Brier loss plus 0.01 times squared distance to uniform weights. The fitted probabilities are 19.9%, 23.2%, 25.5% and 31.4%. These are global weights over initialization policies. Some draws can end at the same assignment.
+
+**Test.** On 72 fresh synthetic scenes with measured phase increments from mice 14–19, we draw 12 stratified chains per scene and restore the original phase model and Metropolis-corrected learned swaps after pass two. Each scene has 16 tracks, 128 frames, gaps and localization SD 0.13. Six batches of 12 scenes each use one CPU thread. Only complete passes count, excluding shared lookahead initialization. CPU timings depend on hardware. Repeated local maximization provides a decision benchmark. Its frequencies across starts have no posterior guarantee.
+
+**Uncertainty.** At four passes the paired scene bootstrap 95% interval for learned minus uniform Brier is [−0.0144, −0.0016]. At six CPU seconds it spans [−0.0193, +0.0079] against uniform and [−0.0197, +0.0148] against MAP followed by swaps. The change from initialization is [−0.1404, −0.1075]. These intervals condition on the six phase sources. More samples may still be needed for posterior convergence.
+
+[Sampler](src/sbulm/mode_start.py) · [Timings and per-scene scores](results/long_bridge/mode_start.json)
+
+With the IQ caches, motion fit and saved transition weights described below, run
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.mode_start ../mouse-cache
+for m in 14 15 16 17 18 19; do python -m sbulm.mode_start ../mouse-cache "$m"; done
+python -m sbulm.mode_report ../mouse-cache
+```
+
 ## Can collective moves keep up with 16 tracks?
 
 **Two assignment sweeps before sampling help more than proposing three-track moves.** With six CPU seconds per batch, the final identity Brier score drops from 0.937 to 0.876 after this initialization. Repeated local optimization scores even better, though it cannot supply posterior draws.
