@@ -8,6 +8,42 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can collective moves keep up with 16 tracks?
+
+**Two assignment sweeps before sampling help more than proposing three-track moves.** With six CPU seconds per batch, the final identity Brier score drops from 0.937 to 0.876 after this initialization. Repeated local optimization scores even better, though it cannot supply posterior draws.
+
+![Final identity probabilities, distance to an independent bank and completed passes as CPU time increases](results/long_bridge/budget16.png)
+
+| Six seconds, 16 tracks | Accuracy | Brier ↓ | ECE ↓ | Sweeps |
+|---|---:|---:|---:|---:|
+| Learned pairs | 15.54% | 0.9374 | 0.1037 | 5 |
+| All pairs and cycles | 10.85% | 0.9760 | 0.1180 | 2–3 |
+| Random blocks | 15.80% | 0.9478 | 0.0930 | 5 |
+| Learned blocks | 11.89% | 0.9742 | 0.1084 | 4 |
+| Local MAP then pairs | 26.74% | 0.8759 | 0.0590 | 5–6 |
+| Local MAP then random blocks | 23.61% | 0.8883 | 0.0775 | 5–6 |
+| Repeated local MAP | 34.38% | 0.8169 | 0.0654 | 5–6 |
+
+**Transition design.** We transfer the learned rates below. Splitting into two groups of eight cuts the candidate count from 1,240 to 280. Ridge regression learns to rank suffixes by association uncertainty from 4,096 exact eight-track conditionals (mice 10–12). The ranking features are invariant to row permutations. We add Gumbel noise before partitioning. Even random blocks outperform this learned grouping on Brier score.
+
+**Protocol.** Six batches of 12 simulated scenes use 128 frames, gaps, localization SD 0.13 and measured ULMShare IQ phase increments (mice 14–19). Each scene starts with 12 randomized one-frame lookahead chains. This changes initialization relative to the eight-track test. We count complete directional sweeps on one CPU thread, including any Hungarian assignment sweeps and excluding the common initialization. Counts depend on hardware.
+
+**Exploratory control.** Two conditional maximization sweeps followed by learned pairs change Brier by −0.062 (paired scene bootstrap 95% interval −0.080 to −0.044). Repeated maximization preserves variation from random starts. Its frequencies lack a posterior interpretation. Endpoint total variation to a separate 12-chain, 16-sweep pair bank remains above 0.52 throughout the six-second comparison. The finite bank cannot certify convergence.
+
+[Transition code](src/sbulm/budget16.py) · [Initialization](src/sbulm/warm16.py) · [Timings and scene scores](results/long_bridge/budget16.json)
+
+Use the existing motion fit, IQ caches for mice 10–12 and 14–19, and saved bridge and cycle coefficients.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.budget16 ../mouse-cache
+for m in 14 15 16 17 18 19; do
+  python -m sbulm.budget16 ../mouse-cache "$m"
+  python -m sbulm.warm16 ../mouse-cache "$m"
+done
+python -m sbulm.budget_report ../mouse-cache
+```
+
 ## Do three-track moves improve association probabilities?
 
 **After one forward and backward sweep, the final Brier score falls from 0.404 to 0.375 when the learned sampler can exchange three suffixes at once.** This costs about 18% more time per batch. Lower Brier means better probability forecasts. It does not guarantee better calibration in every setting.
