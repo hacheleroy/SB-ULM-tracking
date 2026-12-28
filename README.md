@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned law over compatible cycles improve mixing?
+
+**At 200 updates the learned kernel reduces marginal error by 8.8% relative to quartet Gibbs. A simple penalty on staying still captures most of the gain.** One full tracking sweep gives essentially the same visible identity score as Gibbs.
+
+![Exact marginal error for 200 draws and a CPU budget on logarithmic axes, then visible Brier versus sweep time](results/long_bridge/cycle_law.png)
+
+| Kernel | First update moves | 16 updates | 400 CPU ms | 200 updates, new seeds |
+|---|---:|---:|---:|---:|
+| Independent requests + correction | 7.6% | 0.09707 | 0.08486 | — |
+| Quartet Gibbs | 24.3% | 0.02718 | 0.00461 | 0.003626 |
+| Fixed stay weight 0.1 | 28.3% | 0.02458 | 0.00394 | 0.003352 |
+| Matched stay weight | — | — | — | 0.003358 |
+| Learned cycles | **28.4%** | **0.02457** | **0.00349** | **0.003305** |
+
+**Joint proposals.** Partition the 16 columns into four disjoint quartets with the previous row-invariant affinity rule. Each quartet samples a single permutation, so simultaneous cycles cannot request the same identity. Learn five positive weights for identity, one swap, a triple, two swaps and a four-cycle. The fitted weights are 0.052, 0.976, 0.985, 0.986 and 0.929. The support includes up to eight disjoint swaps across quartets. A single cycle cannot span more than four tracks.
+
+**Invariant law.** Let p be the exact conditional probabilities of the 24 arrangements and w the symmetric matrix of relative cycle weights. Propose j from i with mass proportional to p(j) w(i,j). Write Z = w p. After Metropolis correction the off-diagonal probability is p(j) w(i,j) / max(Z(i), Z(j)). Return unused mass to i. Multiplying by p(i) makes the flow symmetric. Tests enumerate every pair of quartet arrangements. Optimize expected stationary Hamming movement by differentiating this corrected flow on 2,196 ambiguous quartets from sources 10–12. Training movement rises from 0.219 to 0.284 identities per quartet.
+
+**Controls.** Compare squared marginal error per column with exact probabilities on 384 held-out cuts from phase sources 14–19. The timed comparison uses three seeds and batches of 64. Here all quartet methods cache the invariant graph within each batch. The additional 200-update comparison uses ten fresh seeds on the same cuts. Matched replaces every nonidentity weight by their mean. Almost all the difference between Matched and Learned comes from source 14. Relative to the simple fixed penalty, Learned wins on three of six sources. The data support coordinated moves more strongly than cycle-specific weighting.
+
+**Tracking.** On 72 new synthetic 128-frame scenes with measured ULMShare phase increments, run 12 chains per scene and a reverse sweep from a common warm start. Visible identity Brier scores are 0.65821 for independent requests, 0.65137 for Gibbs, 0.65195 for Fixed and 0.65216 for Learned. Corresponding CPU times per batch of 12 scenes are 5.28, 2.74, 2.85 and 2.88 seconds. Timings are machine dependent. Full trajectories use simulated labels as reference.
+
+[Code](src/sbulm/cycle_law.py) · [Tests](tests/test_cycle_law.py) · [Weights, controls and scores](results/long_bridge/cycle_law.json)
+
+Reuse the previous motion, IQ and initialization caches, block rule and parallel model weights.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.cycle_law ../mouse-cache
+python -m unittest discover -s tests -p test_cycle_law.py
+```
+
 ## Can all 16 tracks propose assignments at once?
 
 **One parallel round gives 3.1 times as many updates as the serial flow in 400 CPU ms. Its marginal error is 90% higher.** The next bottleneck is coordination. Independent requests rarely form complete cycles, even when each request is individually plausible.
