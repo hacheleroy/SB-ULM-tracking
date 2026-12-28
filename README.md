@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can all 16 tracks propose assignments at once?
+
+**One parallel round gives 3.1 times as many updates as the serial flow in 400 CPU ms. Its marginal error is 90% higher.** The next bottleneck is coordination. Independent requests rarely form complete cycles, even when each request is individually plausible.
+
+![Marginal errors after 16 updates and at fixed time, with trajectory scores versus sweep cost](results/long_bridge/parallel_flow.png)
+
+| Kernel | Mean updates in 400 ms | Squared error at 16 updates | Error at 400 ms | First update moves at least two tracks |
+|---|---:|---:|---:|---:|
+| Block | 130.6 | 0.02653 | **0.00575** | 24.0% |
+| Serial, 15 steps | 24.7 | 0.04894 | 0.04286 | 20.5% |
+| Raw parallel | 120.7 | 0.10317 | 0.11110 | 9.0% |
+| One corrected round | 76.1 | 0.09702 | 0.08147 | 7.0% |
+| Two corrected rounds | 38.9 | 0.09974 | 0.09053 | 6.3% |
+
+**Cycle paths.** Draw 48 exact target permutations for each of 192 training cuts from phase sources 10–12. Start at the current assignment in identity coordinates. Reveal each target cycle independently with probability one half at the midpoint. Train a shared 12-unit hidden layer on the direct transition and both half steps by categorical cross-entropy. Each column j requests the identity currently at f(j). Keep all directed cycles and leave every other column unchanged. Four parallel squarings identify the cyclic vertices as the image of the sixteenth iterate of f.
+
+**Exact correction.** Reverse every cycle, keeping discarded arrows pointed at the same columns. This transformation of the state and requests is an involution. Use the Metropolis ratio π(y) q(reverse requests | y) / [π(x) q(requests | x)], including all discarded requests. Apply the correction separately at each clock. Tests check all 24 states and 256 request maps for four tracks. The raw variant is diagnostic.
+
+**Evaluation.** Average squared error per column against exact marginals on 384 held-out cuts from sources 14–19, with three seeds and batches of 64. Only 0.26% of first corrected parallel draws change at least three tracks. On 72 synthetic 128-frame scenes with measured ULMShare phase increments, run 12 chains per scene and a single reverse sweep from a common warm start. Visible identity Brier scores are 0.66880 for parallel, 0.65909 for serial and 0.66252 for Block. Mean CPU times per 12 scenes are 3.84, 4.45 and 2.05 seconds. These compare with simulated identities. Exact posterior errors are available only for individual cuts. Timings depend on hardware.
+
+[Code](src/sbulm/parallel_flow.py) · [Tests](tests/test_parallel_flow.py) · [Weights, cut errors and trajectory scores](results/long_bridge/parallel_flow.json)
+
+Reuse the previous IQ, motion and initialization caches plus the serial weights and block rule in this repository.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.parallel_flow ../mouse-cache
+python -m unittest discover -s tests -p test_parallel_flow.py
+```
+
 ## Can a discrete flow transport the initial assignment to the posterior?
 
 **Correction reduces the learned proposal's marginal error by 60% at 16 updates. Block sampling still wins at fixed CPU time.** We learn the conditional transport at each temporal cut and compose these kernels in a tracking sweep. The exact teacher covers a single cut of 16 tracks. The full 128-frame posterior remains intractable here.
