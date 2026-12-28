@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned selector spend fewer updates on unambiguous groups?
+
+**The selector moves more identities together, but yields less accurate probabilities than the existing block sampler.** It loses to Block on each of six held-out phase sources and to random selection on five.
+
+![Brier scores and how often accepted quartet paths move several identities](results/long_bridge/sparse_movie.png)
+
+| Update | Passes | Visible Brier ↓ | Last frame ↓ | Visible accuracy |
+|---|---:|---:|---:|---:|
+| Random | 4–7 | 0.6553 | 0.8752 | 49.72% |
+| Close | 4–7 | 0.6553 | 0.8756 | 49.61% |
+| Learned | 4–6 | 0.6565 | 0.8786 | 49.71% |
+| Dense | 2–4 | 0.6505 | 0.8729 | 50.14% |
+| Block | 1–2 | **0.6305** | **0.8543** | **52.69%** |
+
+**Training.** On simulated true paths with ULMShare phase sources 10–12, two-sided messages give conditional probabilities for exchanging two suffixes. A 12-unit hidden layer predicts these soft targets from log squared separation with an offset and the cosine of the phase difference. The 400,763 visible pair examples have mean target 0.000743. On the same training sources we selected two disjoint quartets, logit scale 0.65 and eight-cut blocks by visible Brier under a 2.1 s CPU budget per three-scene batch.
+
+**Sparse update.** Sample a frame uniformly among the first 127. Draw a seed pair using its learned score, then two neighbours by their combined affinity to the pair. Repeat without replacement. Only eight of 16 tracks enter the expensive path proposal. Selection uses observed slots before any switches. For a fixed draw, switches within a quartet preserve the unordered set of labels at that frame. Sorting the labels recovers the same group in reverse. The selection probability thus cancels, leaving the full forward and reverse path correction described below. Tests check this even with gaps and changes before the selected frame.
+
+**Comparison.** Random and Close use the same path kernel with uniform and proximity scores. Dense updates all four quartets with the previous one-switch rule. Block uses the previous alternating sweeps. We average completed passes within five CPU seconds per 12-scene batch, including selection and marginal counting, excluding the common warm start and scoring. Hardware affects pass counts. Points are source means on 72 new synthetic 128-frame scenes with 12 chains and phase sources 14–19. The Brier scores use simulated identity labels. Panel C counts accepted changes across the trajectory per selected group. Learned changes at least three identities in 13.45% of groups versus 11.03% for Random, yet the overall accepted change rate is 29.19% versus 29.43%. Learning local ambiguity alone did not improve finite-budget accuracy.
+
+[Code](src/sbulm/sparse_movie.py) · [Tests](tests/test_sparse_movie.py) · [Network weights and per-pass results](results/long_bridge/sparse_movie.json)
+
+Reuse the same IQ, motion, initialization and fitted rule caches as the group benchmark below.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.sparse_movie ../mouse-cache
+python -m unittest discover -s tests -p test_sparse_movie.py
+```
+
 ## Do larger trajectory proposals pay for their cost?
 
 **Eight-way groups can reassign several identities in one accepted update. The earlier block sweep still has the lowest average Brier score under the same CPU limit.**
