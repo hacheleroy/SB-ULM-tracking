@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a proposal redraw identities over a whole movie?
+
+**Competing switches increase the fraction of pairs that actually change from 6.83% to 9.97%.** The fitted proposal slightly improves on independent switches, but alternating bridge sweeps still give better visible identity estimates under a five-second CPU budget.
+
+![Visible and last-frame scores and fractions of pairs proposed and accepted](results/long_bridge/movie_mh.png)
+
+| Kernel | Visible Brier ↓ | Last-frame Brier ↓ | Visible accuracy |
+|---|---:|---:|---:|
+| Four-way block sweep | 0.62393 | 0.84975 | 53.39% |
+| Bridge sweep | 0.61888 | 0.85153 | 53.61% |
+| Independent switches (Unit) | 0.66538 | 0.90530 | 48.92% |
+| Fitted whole-movie proposal | 0.66224 | 0.89541 | 49.58% |
+
+**Proposal.** Draw the noise level conditional on the movie. Randomly partition 16 labels into eight disjoint pairs. For each pair compute all 127 single-cut log odds g using two-sided Kalman messages, visibility and phase coherence. In each non-overlapping group of eight cuts, sample either no switch (logit zero) or one switch (logit 0.65 g). The cumulative parity specifies both complete tracks, with frame zero anchored. Many intervals can change in one draw. Unit uses independent Bernoulli switches with logits g.
+
+**Correction.** Applying the same switch set S twice restores the input. Conditional on noise and pairing, accept each pair with probability min(1, π(new) q(S | new) / [π(old) q(S | old)]). Recompute all odds and normalizers on the proposed movie. The target uses the full pair likelihood including gaps and forced endpoint visibility. This correction preserves the specified target. It does not imply mixing within the budget.
+
+**Selection and test.** A first affine-logit pilot selected unit scaling and zero offset, retained in the JSON. We then added competition between nearby switches and changed the simulation seeds. Select among five policies by visible Brier after 2.5 CPU seconds per training batch on phase sources 10–12. Freeze the winner for 72 new 128-frame simulations using ULMShare phase sources 14–19. Each 12-scene batch uses 12 chains per scene and a common forward warm start. Recycle all updates completed by five CPU seconds including marginal accumulation, excluding initialization and scoring. Points denote source means. Times and the number of completed draws depend on hardware.
+
+**Sensitivity.** Fitted improves visible Brier on five of six sources and terminal Brier on six. For exactly two updates the visible scores are 0.66719 versus 0.66807 for Unit. Only 2.37% of all fitted pairs accept multiple switches. Brier is measured against simulated identities, not an exact joint posterior. Each move keeps the unordered detections of each pair fixed, limiting corrections that require a third identity.
+
+[Sampler and selection](src/sbulm/movie_mh.py) · [Enumeration and balance tests](tests/test_movie_mh.py) · [Pilot, search and per-scene results](results/long_bridge/movie_mh.json)
+
+Use the IQ and fitted motion caches described below. Run the pilot first to regenerate both stages.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.movie_mh ../mouse-cache --pilot
+python -m sbulm.movie_mh ../mouse-cache
+python -m unittest discover -s tests -p test_movie_mh.py
+```
+
 ## Can conditional averaging improve whole trajectories?
 
 **Recomputing conditional probabilities on completed paths gives a small gain at equal sweep count.** The extra pass roughly doubles the cost. Recycling more completed paths is more effective at similar CPU time.
