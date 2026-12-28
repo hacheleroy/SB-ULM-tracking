@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can each movie choose its own correction schedule?
+
+**Keep the six-path, five-sweep rule.** A sequence policy reduces a proxy for computation, yet gives higher Brier error and takes longer in a separate grouped execution. Shuffling its assignments across movies gives almost the same mean error.
+
+![Counts of selected actions, Brier per IQ source and policy minus fixed errors by movie](results/long_bridge/sequence_policy.png)
+
+| Schedule | Visible identity Brier ↓ | Accuracy | Final frame Brier ↓ | Work proxy ↓ |
+|---|---:|---:|---:|---:|
+| Previous, six paths and five sweeps | 0.3344 | 77.3% | 0.5420 | 36.0 |
+| Fixed choice on training data, eight paths and four sweeps | 0.3439 | 76.1% | 0.5473 | 40.0 |
+| Sequence policy | 0.3560 | 75.4% | 0.5573 | 30.4 |
+
+**Training.** Retain 24 forward particles. Estimate the excess Brier risk of each of 20 actions by ridge regression on 18 semi-synthetic movies from measured IQ phase sources 10–12. Features are the proportion of nearby detections, the missing fraction, the ambiguity of consecutive nearest links and the resampling frequency. Choose 4, 6 or 8 backward particles, 2 or 4 quartets at each boundary, and a stopping count from 3 up to 7, 5 or 4 sweeps respectively. Stopping is planned once per movie after filtering. The objective adds 0.0007 times m[1+n(0.5+q/8)] for m paths, n sweeps and q quartets. The proxy splits per-sweep effort equally between state recursion and updating all four blocks.
+
+**Correction.** In focused mode, choose the two disjoint quartets with the largest summed affinities under the previous partition model. The score is invariant to relabelling prefix rows. Draw the within-quartet assignments from their conditional distribution and leave other columns untouched. Retain the previous 0.60, 0.25, 0.15 marginal weights. The policy changes computational allocation. Finite-run marginals still depend on initialization.
+
+**Held-out action table.** Score 36 movies from phase sources 14–19 with 16 bubbles over 128 frames. The policy uses four backward paths on 21 movies and eight on 15. Seven use focused corrections. It beats the previous rule on 12 of 36 movies. Reassigning the same actions at random across movies 2,000 times gives mean Brier 0.3568 with standard deviation 0.0064. The learned assignment gives little evidence of better targeting. The work proxy omits batching and ranking overhead.
+
+**Execution check.** With fresh sampling seeds, execute only the chosen actions, grouping identical decisions within each six-movie batch. The previous rule gives 0.3471 and the policy 0.3511. Measured CPU times average 12.14 and 14.99 seconds per batch after filtering. Timing includes grouping, generation and pooling on one thread per process. Other experiments ran concurrently. These absolute times are machine dependent and separate from the earlier deadline experiment.
+
+[Code](src/sbulm/sequence_policy.py) · [Tests](tests/test_sequence_policy.py) · [Fitted policy, action outcomes and grouped runs](results/long_bridge/sequence_policy.json)
+
+Reuse the same bridge and measured phase caches. Intermediate action tables are written to the cache.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.sequence_policy ../mouse-cache
+python -m unittest discover -s tests -p test_sequence_policy.py
+```
+
 ## How should we spend the time after particle filtering?
 
 **Six backward trajectories with more correction sweeps and learned pooling reduce the six-second Brier score from 0.4487 to 0.3424 on this run.** The filter still uses 24 particles. At two sweeps the wider backward sample retains an advantage.
