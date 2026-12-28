@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can backward simulation recover lost histories?
+
+**Backward simulation reduces the mean identity Brier score from 0.4286 to 0.4015 after a common reverse sweep.** It improves 31 of 36 scenes. Relaxing the resampling threshold when few recent ancestors survive reduces the number of resampling events but hurts accuracy.
+
+![Distinct particle indices and visible assignments before the sweep, and identity scores before and after the sweep](results/long_bridge/backward_cloud.png)
+
+| Method | Resamplings | Indices at 64 | Brier before / after | Accuracy after | CPU s |
+|---|---:|---:|---:|---:|---:|
+| Trace | 81.1 | 1.00 | 0.8593 / 0.4286 | 69.1% | 4.99 |
+| Backward | 81.1 | 5.64 | 0.8336 / 0.4015 | 71.5% | 6.68 |
+| Adaptive | 61.3 | 1.00 | 0.9238 / 0.4563 | 67.4% | 4.79 |
+| Both | 61.3 | 4.78 | 0.8996 / 0.4369 | 68.1% | 6.35 |
+
+**Controlled comparison.** Freeze the previous bridge and reproduce the same 36 simulated 16-bubble sequences over 128 frames with ULMShare phase sources 14–19. The baseline already resamples systematically when effective sample size drops below 12 of 24. Adaptive lowers this threshold to six when fewer than six ancestors remain across the last four transitions. Count intermediate resamplings per movie. All methods use a final systematic draw before scoring, then one identical reverse quartet sweep. Times include filtering and the sweep for six movies on one CPU thread. The backward pass adds about 34% total CPU cost at the original threshold.
+
+**Backward law.** Trace follows stored parents. Backward samples a new prefix at each boundary with probability proportional to its filtering weight times the likelihood of the selected suffix. Require the same localization noise draw. Integrate the forward prediction and reverse oscillator posterior divided by the stationary density, retaining prefix normalization terms. Include visibility and the phase likelihood across gaps. The test compares these odds to direct suffix refiltering. This is smoothing on the finite particle support.
+
+**Diversity.** At frame 64 the number of distinct selected particle indices increases from 1.00 to 5.64, but the effective number of visible permutations rises only to 1.30. Several prefixes explain the same detections. Thin lines show source means and thick lines the overall score. On the separate enumerated crossing, mean total variation over 256 runs goes from 0.186 to 0.197 before the sweep. Both cover about 96.2% of exact mass. More particle indices do not guarantee better mode coverage.
+
+[Code](src/sbulm/backward_cloud.py) · [Tests](tests/test_backward_cloud.py) · [Per-scene scores, genealogy and exact check](results/long_bridge/backward_cloud.json)
+
+Reuse the bridge weights below, phase caches, motion fit and frozen block rule.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.backward_cloud ../mouse-cache
+python -m unittest discover -s tests -p test_backward_cloud.py
+```
+
 ## Can a global bridge preserve competing trajectories?
 
 **Sequential Monte Carlo (SMC) followed by a reverse sweep reduces the visible identity Brier score from 0.6383 to 0.4286 compared with applying the same sweep to unweighted bridge samples.** This improves 34 of 36 scenes. SMC alone loses nearly all diversity in early assignments.
