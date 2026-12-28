@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a global bridge preserve competing trajectories?
+
+**Sequential Monte Carlo (SMC) followed by a reverse sweep reduces the visible identity Brier score from 0.6383 to 0.4286 compared with applying the same sweep to unweighted bridge samples.** This improves 34 of 36 scenes. SMC alone loses nearly all diversity in early assignments.
+
+![Brier score by quarter, effective permutations and weighted disagreement for five samplers](results/long_bridge/trajectory_smc.png)
+
+| Method, 24 particles | Brier | Top identity accuracy | Effective permutations at frames 32 / 128 | Disagreement |
+|---|---:|---:|---:|---:|
+| Filter, forward SMC | 0.9377 | 53.0% | 1.00 / 2.59 | 0.003 |
+| Bridge, unweighted | 0.7736 | 34.3% | 24.00 / 24.00 | 0.793 |
+| Bridge + SMC | 0.8592 | 56.9% | 1.00 / 2.25 | 0.003 |
+| RawSweep, bridge + sweep | 0.6383 | 53.1% | 23.68 / 24.00 | 0.739 |
+| Move, bridge + SMC + sweep | 0.4286 | 69.1% | 7.26 / 21.57 | 0.272 |
+
+**Global proposal.** Anchor identities at the first frame and factor the joint distribution of the remaining 127 permutations autoregressively. A backward pass links candidate velocities through the future observations. A network with 16 hidden units combines them with forward motion, gap and IQ phase evidence. Train by teacher-forced sequence likelihood on 36 simulated scenes with measured ULMShare phase increments from sources 10–12. Normalize the assignment matrix alternately across rows and columns, then sample identities without replacement, including exchangeable missed slots. The proposal has an evaluable probability for every trajectory. This is a conditional association bridge with a free final assignment.
+
+**Correction.** Stratify the three localization noise hypotheses equally. Accumulate the log motion, visibility and phase likelihood minus the exact log proposal probability. Systematically resample below 12 effective particles. For Move, resample complete paths and refresh the common noise and quartet assignments with one frozen reverse sweep. Mean CPU times for six scenes were 5.81 s for RawSweep and 6.51 s for Move. Training time is excluded.
+
+**Diversity.** Test on 36 new 16-bubble simulations using phase sources 14–19. The Brier score compares per-detection identity probabilities with simulated truth after the anchor. At each checkpoint, merge identical visible permutations and invert the sum of squared masses. Disagreement measures how often two weighted draws assign different identities to a visible detection. These are sample diagnostics. Distinct permutations can belong to the same posterior mode.
+
+**Exact check.** Enumerate 128 histories and marginalize the three noise levels on one synthetic two-bubble crossing over eight frames. The exact inverse collision probability is 3.16. Across 256 runs, the raw bridge yields 8.44 effective histories and mean total variation 0.483. With SMC these become 2.91 and 0.177, with 97.4% of exact mass on sampled histories. Forward SMC reaches 0.171. The small example gives no clear advantage over forward sampling. The full 16-bubble posterior remains unenumerated.
+
+[Code](src/sbulm/trajectory_smc.py) · [Tests](tests/test_trajectory_smc.py) · [Learned weights, exact crossing, timings and scene metrics](results/long_bridge/trajectory_smc.json)
+
+Reuse the measured phase caches, motion fit and frozen block rule below.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.trajectory_smc ../mouse-cache
+python -m unittest discover -s tests -p test_trajectory_smc.py
+```
+
 ## Can training on whole sequences improve identity marginals?
 
 **A learned three-cut exchange barely changes the expected Brier score of the starting chains. A reverse quartet sweep remains stronger.** This test optimizes identity probabilities across the complete sequence, including all visible frames after the initial anchor.
