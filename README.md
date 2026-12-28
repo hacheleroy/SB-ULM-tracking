@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do learned groups improve marginal accuracy at a fixed cost?
+
+**Four-way Gibbs updates with conditional averaging reduce local marginal error by 27% relative to the trained pair rule.** On full movies the two reverse sweeps produce similar identity scores.
+
+![Conditional marginal error under a fixed CPU budget and fixed update count](results/long_bridge/block_risk.png)
+
+| Method | 60 ms per 64 cuts ↓ | Mean steps | 32 steps ↓ |
+|---|---:|---:|---:|
+| Trained pair rule | 0.01381 | 67.6 | 0.01859 |
+| Uniform groups with averaging | 0.01325 | 95.1 | 0.02708 |
+| Learned groups, sampled assignments | 0.01143 | 58.2 | 0.01653 |
+| Learned groups with averaging | **0.01008** | 55.0 | **0.01434** |
+
+**Collective transition.** At a temporal cut, each suffix has a distribution over candidate prefixes. We compare these distributions by their Bhattacharyya overlap after alternating row and column normalization. A random pivot and three neighbors sampled without replacement form a group. We repeat until all 16 suffixes belong to four groups. Permuting prefix rows leaves the partition law unchanged. Conditional on the set of prefix labels in each group, the assignment posterior factorizes. We draw independently from all 24 permutations per group using the original log scores. This Gibbs transition preserves the conditional posterior. Rao–Blackwell averaging accumulates the probabilities within each group while the chain advances by actual draws.
+
+**Learning.** We select among 13 partition rules by minimizing squared error against exact 16-way conditional marginals within 60 ms of single-thread CPU per 64 cuts, including affinity computation. Training uses 192 cuts and three repetitions on phase sources 10–12. The fit selects log-score scale 0.15, four normalization rounds and overlap weight 6. The test reuses 384 held-out cuts from sources 14–19 and rotates method order over eight repetitions. Time and fitted choices can vary by machine. Dynamic programming and cut extraction are excluded. The paired 95% bootstrap interval over six source means for Learned minus Pair is [−0.00782, −0.00032]. Against uniform groups with averaging it is [−0.00638, +0.00013].
+
+**Full-trajectory check.** In 72 fresh 128-frame simulations with ULMShare phase increments and 12 chains, we start from the same forward sweep. One reverse block sweep gives visible Brier 0.65617 and final Brier 0.89163 in 1.59 s per batch. The previous mobility sweep gives 0.65683 and 0.89101 in 1.51 s. Here both methods use sampled paths. The local conditional improvement does not establish faster full-posterior convergence.
+
+[Training and transfer](src/sbulm/block_risk.py) · [Exact and invariance checks](tests/test_block_risk.py) · [Search, timings and scores](results/long_bridge/block_risk.json)
+
+Use the same IQ, motion and mixture caches as the pair marginal benchmark. Missing exact marginal caches are generated on demand.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.block_risk ../mouse-cache
+python -m unittest discover -s tests -p test_block_risk.py
+```
+
 ## Which pair should exchange identities, and over what interval?
 
 **Learning the pair and timing together nearly doubles multi-cut changes relative to learning timing alone.** The extra changes give little evidence of better final identities. A full mobility sweep still wins at similar cost.
