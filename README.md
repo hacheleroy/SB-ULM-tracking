@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can conditional averaging improve whole trajectories?
+
+**Recomputing conditional probabilities on completed paths gives a small gain at equal sweep count.** The extra pass roughly doubles the cost. Recycling more completed paths is more effective at similar CPU time.
+
+![Visible and endpoint Brier scores during four sweeps and by frame interval](results/long_bridge/path_average.png)
+
+| Estimate after four sweeps | Visible Brier ↓ | Final Brier ↓ |
+|---|---:|---:|
+| Last sampled ensemble | 0.62533 | 0.87232 |
+| Recycle completed sweeps | 0.61063 | 0.84187 |
+| Intermediate sampled paths | 0.61450 | 0.84139 |
+| Within-sweep conditional average | 0.61421 | 0.84123 |
+| Conditional average on completed paths | **0.60958** | **0.84106** |
+
+**From a cut to a movie.** We freeze the previously fitted four-way partition rule. For frame r, each cut between frame zero and r yields a distribution over the identity linking that observation to its anchor. Within a group we integrate all 24 permutations exactly. Other groups and the rest of the trajectory remain conditioned on the chain. For a forward sweep the original suffix supplies the detection indices. For a reverse sweep we undo the final anchor relabeling and use the transpose mapping. Cumulative sums average all r eligible cuts. Each marginal is doubly stochastic. We never multiply conditional matrices as if cuts were independent.
+
+**Paired comparison.** On 72 new simulations of 16 bubbles over 128 frames with ULMShare phase sources 14–19, 12 chains start from a common forward sweep. Four further sweeps alternate directions starting in reverse. Intermediate averages the sampled paths at eligible cuts. Conditional replaces each sampled assignment by its conditional probabilities. After seeing that this lagged recycling, we added Post, which freezes each completed movie and recomputes probabilities at every cut with a fresh noise draw. It leaves the chain unchanged. Estimates other than Final average over completed sweeps.
+
+**Cost and scope.** Post minus Recycle has a paired 95% bootstrap interval over six source means of [−0.00114, −0.00095] on visible detections and [−0.00092, −0.00072] at the endpoint. The recorded block sweep takes 1.77 CPU s per batch on average and Post adds 2.02 s. Two Post sweeps cost 7.56 s and give visible Brier 0.62638 versus 7.10 s and 0.61063 for four recycled sweeps. This approximate budget comparison excludes scoring. The evaluation uses simulated identities and measured phase increments. Brier against labels does not measure error against exact full-path marginals.
+
+[Path estimators](src/sbulm/path_average.py) · [Explicit path and anchor checks](tests/test_path_average.py) · [Scene scores and CPU times](results/long_bridge/path_average.json)
+
+Use the same IQ, motion and mixture caches as below. The partition parameters come from the committed block experiment.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.path_average ../mouse-cache
+python -m unittest discover -s tests -p test_path_average.py
+```
+
 ## Do learned groups improve marginal accuracy at a fixed cost?
 
 **Four-way Gibbs updates with conditional averaging reduce local marginal error by 27% relative to the trained pair rule.** On full movies the two reverse sweeps produce similar identity scores.
