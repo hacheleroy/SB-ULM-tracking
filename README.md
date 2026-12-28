@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do learned changes of identity pay off at a CPU deadline?
+
+**Learning the backward transition increases the number of changed visible labels by 32% after Metropolis correction. Direct backward sampling still gives the best identity score at the deadline.** The extra changes have little impact after one common reverse sweep.
+
+![Visible label changes and identity Brier scores at a fixed sweep count and a six-second CPU deadline](results/long_bridge/learned_backward.png)
+
+| Backward rule | Changed labels per boundary | Exact-case TV | Brier after one sweep | Brier at deadline | Accuracy at deadline |
+|---|---:|---:|---:|---:|---:|
+| Direct conditional draw | 0.318 | 0.197 | 0.4015 | 0.3721 | 73.2% |
+| Learned proposal alone | 0.810 | 0.488 | 0.4028 | 0.4028 | 69.7% |
+| Learned + MH | 0.420 | 0.193 | 0.4021 | 0.3927 | 71.6% |
+
+**Learning.** Freeze the previous 24-particle filter. For each selected suffix, let p be its backward categorical distribution over prefixes with matching noise. Starting from the stored parent i, propose j with logit β log p(j) + a 1[d>0] + b log(1+d), where d counts disagreements on visible labels between i and j at the preceding frame. On 18 simulated movies from phase sources 10–12, maximize the expected number of accepted label changes under p with a small quadratic penalty. Compute the expectation using all pairwise flows min(p(i)q(j|i), p(j)q(i|j)). The learned coefficients are about 1.20, 1.95 and 1.47.
+
+**Correction.** Use the exact forward and reverse proposal probabilities in the Metropolis–Hastings ratio. This leaves each finite-cloud conditional invariant. One transition from the stored parent need not produce an independent conditional draw. On 256 runs of the enumerated two-bubble crossing, the corrected rule covers 96.2% of exact mass on average. Total variation (TV) is measured before the quartet sweep. The small difference from direct simulation is descriptive.
+
+**Budget.** Repeat on the same 36 semi-synthetic 16-bubble movies with 128 frames and ULMShare phase sources 14–19. Dots show means for six movies per source. Bars average the sources. Allow six CPU seconds per group on one thread after construction of the shared cloud. Include backward sampling and take the last complete reverse sweep before the deadline. Record the first late completion but exclude it from the score. Rotate method order across groups. Direct, uncorrected and corrected runs completed a second sweep in 4, 0 and 1 of 6 groups. Hardware and timing jitter affect this discrete comparison. The one-sweep column removes that effect.
+
+[Code](src/sbulm/learned_backward.py) · [Tests](tests/test_learned_backward.py) · [Weights, exact check, scene scores and completion times](results/long_bridge/learned_backward.json)
+
+Reuse the same bridge weights, motion fit, measured phase caches and frozen block rule.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.learned_backward ../mouse-cache
+python -m unittest discover -s tests -p test_learned_backward.py
+```
+
 ## Can backward simulation recover lost histories?
 
 **Backward simulation reduces the mean identity Brier score from 0.4286 to 0.4015 after a common reverse sweep.** It improves 31 of 36 scenes. Relaxing the resampling threshold when few recent ancestors survive reduces the number of resampling events but hurts accuracy.
