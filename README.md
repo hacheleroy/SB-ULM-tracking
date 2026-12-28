@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do larger trajectory proposals pay for their cost?
+
+**Eight-way groups can reassign several identities in one accepted update. The earlier block sweep still has the lowest average Brier score under the same CPU limit.**
+
+![Visible and last-frame Brier scores and fractions of accepted changes by group size](results/long_bridge/group_movie.png)
+
+| Update | Visible Brier ↓ | Last frame ↓ | Visible accuracy | Mean retained CPU (s) |
+|---|---:|---:|---:|---:|
+| Pair | 0.6621 | 0.8971 | 48.80% | 4.30 |
+| Four | 0.6493 | 0.8748 | 50.61% | 4.54 |
+| Eight | 0.6647 | 0.9025 | 48.58% | 3.88 |
+| Bridge | 0.6332 | 0.8694 | 51.30% | 3.54 |
+| Block | 0.6324 | 0.8680 | 51.73% | 3.70 |
+
+**Proposal.** Randomly partition 16 tracks into groups of four or eight. Conditional on noise, score all pairs at 127 cuts using two-sided motion, phase and visibility messages. In each temporal block draw no change (zero logit) or one pair and cut with logit β times the single-cut log odds. Freeze the scores throughout the draw. Compose the switches over the entire 128-frame sequence.
+
+**Correction.** Switches sharing a label need not commute. With the new-to-old permutation P(t) = S(t) P(t−1) starting from identity, the reverse switch at the same cut is P(t−1)⁻¹ S(t) P(t−1). Recompute all scores on the proposed paths. Accept each group with the joint conditional target ratio times the reverse/forward probability of the entire draw, including all block normalizers, capped at one. Small-state tests check inversion, balance and single-cut scores.
+
+**Selection and test.** Minimize visible Brier over (β, block width) = (0.65, 8), (1, 32), (0.8, 127) per size on three scenes per phase source 10–12 with a 2.2 s CPU budget per batch. Four selected (0.8, 127), allowing only one switch per quartet. Eight selected (0.65, 8). Test 72 synthetic scenes using measured ULMShare phase sources 14–19, with 12 chains and a common warm start. Count completed passes including marginal accumulation within 5 CPU seconds per 12-scene batch, excluding setup and evaluation. Timings and selection may vary by hardware. Points in A and B average scenes within a source. Scores use simulated identities as labels and do not measure error against exact posterior marginals.
+
+Eight changed 19.18% of groups, with at least three identities touched in 18.00% and at least four in 16.98% of all groups across the accepted sequence. It completed just 1–2 passes against 3–5 for Four. The improvement over Pair with Four therefore supports searching a larger set of candidate pairs. It gives no evidence that multiple switches per group improve the estimate.
+
+[Implementation](src/sbulm/group_movie.py) · [Tests](tests/test_group_movie.py) · [Selection and per-pass metrics](results/long_bridge/group_movie.json)
+
+Reuse the IQ and initialization caches and earlier fitted rules below.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.group_movie ../mouse-cache
+python -m unittest discover -s tests -p test_group_movie.py
+```
+
 ## Can a proposal redraw identities over a whole movie?
 
 **Competing switches increase the fraction of pairs that actually change from 6.83% to 9.97%.** The fitted proposal slightly improves on independent switches, but alternating bridge sweeps still give better visible identity estimates under a five-second CPU budget.
