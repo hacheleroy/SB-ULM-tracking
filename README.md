@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## How should we spend the time after particle filtering?
+
+**Six backward trajectories with more correction sweeps and learned pooling reduce the six-second Brier score from 0.4487 to 0.3424 on this run.** The filter still uses 24 particles. At two sweeps the wider backward sample retains an advantage.
+
+![Training risk, held-out Brier by deadline and paired Brier changes at six seconds](results/long_bridge/timed_risk.png)
+
+| Backward estimator | Brier at 4 s | 5 s | 6 s | Accuracy at 6 s |
+|---|---:|---:|---:|---:|
+| 24 paths, latest | 0.6939 | 0.4550 | 0.4487 | 70.3% |
+| 6 paths, latest | 0.3596 | 0.3510 | 0.3633 | 75.9% |
+| 6 paths, learned pooling | 0.3422 | 0.3366 | 0.3424 | 77.2% |
+
+**Learning.** Freeze the bridge and quartet update. On 18 semi-synthetic movies with measured ULMShare phase sources 10–12, minimize the mean visible identity Brier score over three CPU deadlines, excluding the initial anchor. Search 6, 12 and 24 backward paths and simplex weights in 0.05 steps for the three latest marginal estimates. Repeat the earliest available estimate if needed. The residual Gram matrix gives the exact quadratic loss for each candidate on the observed checkpoints. The selected weights are 0.60, 0.25 and 0.15 from newest to oldest. The learned quantity is the sampling schedule and estimator. The transition law stays fixed.
+
+**Evaluation.** Use 36 held-out movies from sources 14–19, each with 16 bubbles over 128 frames. One thread serves each batch of six movies. Count backward drawing, completed reverse sweeps and marginal accumulation after the shared filter. Apply scoring and the final three-term combination offline. At six seconds, 24 paths complete 1, 0, 1, 1, 1 and 2 sweeps, versus 5, 6, 6, 7, 6 and 7 for six paths. The learned estimator improves 27/36 movies against 24 paths and 30/36 against the latest six-path estimate. At the final frame alone, Brier falls from 0.668 to 0.550.
+
+**Timing sensitivity.** One baseline batch misses the first sweep. The archived six-second baseline was 0.3721 in an earlier run. To separate timing from estimation, a second pass fixes the number of sweeps using the same seeds. Two sweeps give 0.3514 with 24 paths (6.56 s on average) and 0.3693 with six (2.01 s). Five sweeps with six paths give 0.3477 before pooling and 0.3344 after pooling (4.14 s). Hardware and runtime affect the deadline scores and can change the fitted policy. The labels here are simulated. The Brier loss measures association prediction against those labels, without an exact posterior on the long sequences.
+
+[Code](src/sbulm/timed_risk.py) · [Tests](tests/test_timed_risk.py) · [Training grid, timings and movie scores](results/long_bridge/timed_risk.json)
+
+Reuse the same bridge weights, motion model and measured phase caches.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.timed_risk ../mouse-cache
+python -m unittest discover -s tests -p test_timed_risk.py
+```
+
 ## Do learned changes of identity pay off at a CPU deadline?
 
 **Learning the backward transition increases the number of changed visible labels by 32% after Metropolis correction. Direct backward sampling still gives the best identity score at the deadline.** The extra changes have little impact after one common reverse sweep.
