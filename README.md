@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a sampler learn which pairs to exchange and when?
+
+**Refitting the pair probabilities increases the number of moves, with no clear improvement in endpoint identity.** Selectively skipping cuts costs accuracy relative to visiting every cut. A changed cut measures mobility, not effective sample size.
+
+![Active cuts, changes per second and endpoint Brier at fixed passes and CPU time](results/long_bridge/when_pair.png)
+
+| Method | Active cuts | Changed cuts | Brier at 3 passes | Brier at 5 s |
+|---|---:|---:|---:|---:|
+| Previous triple | 100% | 85,807 | 0.8672 | 0.8733 |
+| Refit pairs | 100% | 91,283 | 0.8685 | 0.8737 |
+| Refit + random timing | 54.92% | 56,225 | 0.8906 | 0.8925 |
+| Refit + learned timing | 56.01% | 58,307 | 0.8943 | 0.8943 |
+| Repeated MAP | 100% | 55,256 | 0.8152 | 0.8126 |
+
+**Training.** On 54,864 cuts from 36 simulated scenes with ULMShare phase increments from mice 10–12, we optimize the probability of an accepted exchange over 120 candidate pairs with a bounded bonus for improving the log score. A ridge regression predicts the number of changed identities after three steps from seven ambiguity features. Above the training median we attempt all three exchanges. Otherwise we attempt them with probability 0.1. The random control activates with probability 0.55.
+
+**Invariance.** The rate is a Barker factor times an even function of the score change. Metropolis correction accounts for forward and reverse normalizers. The timing rule depends only on the unordered prefix rows at a cut. Mixing the identity and the three-step kernel with this probability preserves the conditional distribution. On 64 enumerated four-track examples, detailed balance and one-step stationarity errors are below 1e-12. This is a local check. Full-path convergence remains open.
+
+**Test.** We use 72 fresh synthetic scenes with gaps, 16 tracks, 128 frames, localization SD 0.13, phase increments from mice 14–19 and the same 12-chain mixture initialization for all methods. Counts refer to 329,184 cut opportunities over three passes. The second budget counts complete passes within five single-thread CPU seconds per batch of 12 scenes after initialization. At that budget, the paired 95% scene bootstrap interval for learned timing minus Triple Brier is [+0.0073, +0.0341], versus [−0.0111, +0.0153] against random timing. Timings depend on hardware. Repeated MAP is an optimization reference without a sampling guarantee.
+
+[Implementation](src/sbulm/when_pair.py) · [Enumeration test](tests/test_when_pair.py) · [Fitted parameters, per-scene scores and CPU times](results/long_bridge/when_pair.json)
+
+After preparing the IQ, motion and mixture caches below, use a fresh directory for the new when.json and clock*.pt outputs or remove only those cached outputs before a new timing run.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.when_pair ../mouse-cache
+python -m unittest discover -s tests -p test_when_pair.py
+```
+
 ## Do intermediate distributions help reassociate tracks?
 
 **A three-step path changes four or more identities 9,839 times, versus 234 for the previous global proposal in the same 329,184 cuts.** Three ordinary exchanges achieve 9,872 such changes. At equal pass count their Brier scores are almost identical. With a five-second budget the simpler three-exchange control wins among the samplers.
