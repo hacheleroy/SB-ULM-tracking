@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can training on whole sequences improve identity marginals?
+
+**A learned three-cut exchange barely changes the expected Brier score of the starting chains. A reverse quartet sweep remains stronger.** This test optimizes identity probabilities across the complete sequence, including all visible frames after the initial anchor.
+
+![Visible identity errors over time and one-step changes in expected and conditional mean Brier scores by phase source](results/long_bridge/path_cycles.png)
+
+| Transition | Expected Brier after one draw per chain | Brier of conditional probabilities | Brier after three sampled rounds |
+|---|---:|---:|---:|
+| Pair Gibbs | 0.67525 | 0.67436 | 0.67257 |
+| Fixed stay weight 0.1 | 0.67521 | 0.67448 | 0.67170 |
+| Learned | 0.67533 | 0.67449 | 0.67283 |
+
+**Compatible cycles.** At each round, randomly pair the 16 identities. For each of eight disjoint pairs, select three distinct boundaries by randomized proximity of the unordered observations. Each of the next three segments can be swapped independently. This gives eight paths per pair including returns and suffix switches. The common noise draw is refreshed before evaluating all eight whole-track likelihoods. A single exchange cycle is a transposition. The construction allows several pairs to move simultaneously.
+
+**Invariance.** The pair clock is unchanged by any within-pair swaps. A 12-unit hidden layer scores the relative three-bit mask, number of switches, duration and orbit concentration. The last feature is invariant under reindexing. The resulting proposal weight is symmetric since the relative mask is the bitwise difference modulo two. Apply the same Metropolis correction as for quartets using the eight exact conditional masses. Tests check detailed balance, clock invariance and marginal risk by enumeration.
+
+**Direct training.** On 36 simulated scenes from phase sources 10–12, differentiate the expected visible-identity Brier score of 12 updated chains. Conditional on the starting chains, cut selection and noise, this equals the score of the mean probabilities plus the trace of the sampling covariance. For a swap probability u, each independent chain contributes 2u(1−u)/12² to that trace. The simulated labels enter only the training loss and evaluation. Exact full posterior probabilities are unavailable.
+
+**Transfer.** On 72 new 128-frame simulations using measured ULMShare phase increments from sources 14–19, the starting score is 0.67549. Learned minus Gibbs expected Brier is +0.000077 and changes sign across sources. The learned law assigns 7.00% probability to moving a pair and 4.39% to changing at least two boundaries. A complete reverse quartet sweep scores 0.65129 in 4.53 CPU seconds per 12 scenes. Three sampled learned rounds cost 4.15 s on average. These are observed runtimes on one machine. The full sweep visits all 127 boundaries.
+
+[Code](src/sbulm/path_cycles.py) · [Tests](tests/test_path_cycles.py) · [Weights, scene scores and timings](results/long_bridge/path_cycles.json)
+
+Reuse the same motion and initialization files, measured phase caches and frozen block rule.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.path_cycles ../mouse-cache
+python -m unittest discover -s tests -p test_path_cycles.py
+```
+
 ## Can a learned law over compatible cycles improve mixing?
 
 **At 200 updates the learned kernel reduces marginal error by 8.8% relative to quartet Gibbs. A simple penalty on staying still captures most of the gain.** One full tracking sweep gives essentially the same visible identity score as Gibbs.
