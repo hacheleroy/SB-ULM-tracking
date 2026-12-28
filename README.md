@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do better cut marginals improve entire tracks?
+
+**Reusing samples helps more consistently than changing exchange rates.** With the mobility rule, averaging four sweeps reduces final-frame Brier from 0.866 to 0.838. The marginal rule selected at one cut shows no consistent advantage over the mobility rule on long paths.
+
+![Brier scores over time and the effect of using all passes](results/long_bridge/path_marginals.png)
+
+| Exchange rates | Visible, pass 4 | Visible, mean 1–4 | Endpoint, pass 4 | Endpoint, mean 1–4 | Visible, 5 s mean |
+|---|---:|---:|---:|---:|---:|
+| Original | 0.6332 | 0.6222 | 0.8696 | 0.8392 | **0.6429** |
+| Mobility | **0.6272** | **0.6180** | 0.8658 | **0.8384** | 0.6437 |
+| Marginal | 0.6305 | 0.6207 | **0.8631** | 0.8385 | 0.6482 |
+
+**Held-out paths.** We freeze all three rate vectors and apply three corrected exchanges at each cut in alternating forward and backward sweeps. We use 72 new simulated scenes of 16 bubbles over 128 frames, with gaps and measured ULMShare phase increments from mice 14–19. The same 12 initial paths per scene and random seeds are shared across policies. Each scene contributes its mean multiclass Brier score over visible detections in frames 1–127, excluding the known initial identities. We also evaluate frame 127 alone. Initialization scores 0.7412 and 0.9709 respectively.
+
+**Estimator.** Compare 12 final paths with the mean of the empirical probabilities after every complete sweep. The latter uses correlated draws including early transients. For mobility, the paired 95% bootstrap interval for the four-pass mean minus the last pass is [−0.0130, −0.0051] on visible detections and [−0.0325, −0.0221] at the endpoint. Visible accuracy improves from 52.6% to 54.5%. Error still grows from 0.342 in frames 1–31 to 0.814 in frames 96–127. Scores against simulated truth measure predictive quality and cannot certify posterior convergence.
+
+**Compute.** Five single-thread CPU seconds per 12-scene batch cover two or three complete passes here. We rotate method order, time sampling alone and store per-pass counts separately. Initialization, accumulation and scoring are excluded. At this budget, mean endpoint scores are 0.8631, 0.8677 and 0.8694 respectively. The paired intervals resample six phase sources, so small differences deserve caution.
+
+[Replay](src/sbulm/path_marginals.py) · [Permutation and masking checks](tests/test_path_marginals.py) · [Scene scores, intervals and clocks](results/long_bridge/path_marginals.json)
+
+Use the IQ, motion and mixture caches below. The rate vectors come from the committed benchmark results.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src
+python -m sbulm.path_marginals ../mouse-cache
+python -m unittest discover -s tests -p test_path_marginals.py
+```
+
 ## Can we learn transitions for accurate marginals under a CPU budget?
 
 **Optimizing local marginal error gives a 20% reduction relative to the original pair rates.** Against the more recent mobility fit the difference is inconclusive. The selected rule is simple, a Barker rate multiplied by exp(3) relative to a unit self-loop.
