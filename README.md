@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can we correct several crossings in a single draw?
+
+**Learning the update time raises the fraction of proposals changing multiple cuts from 1.66% to 7.53%.** This gives a small improvement in visible identity scores over uniform timing. The earlier full sweep remains considerably more effective at similar CPU cost.
+
+![Joint exchange frequencies and improvement in Brier score over a common starting point](results/long_bridge/multi_time.png)
+
+| Additional update | Multiple cuts | Visible Brier ↓ | Endpoint Brier ↓ | CPU s per batch |
+|---|---:|---:|---:|---:|
+| Common start | — | 0.65795 | 0.90557 | — |
+| Uniform | 1.66% | 0.65793 | 0.90455 | 2.01 |
+| Proximity | 4.58% | 0.65646 | 0.90460 | 1.77 |
+| Learned | 7.53% | 0.65508 | 0.90256 | 1.70 |
+| Additional mobility sweep | — | **0.62926** | **0.87635** | 1.87 |
+
+**Transition.** Each chain randomly partitions 16 identities into eight pairs. For each pair we choose a frame t from 1 to 123 and jointly resample the identity assignment on frames t and t+1, the next two frames and the entire remaining suffix. The eight distinct patterns include the identity. We integrate motion with a full Kalman recursion and include visibility transitions and phase increments across gaps. Conditional on the common localization noise draw, the eight disjoint pairs factorize. The clock uses only unordered within-pair separation, phase agreement and visible count in six consecutive frames. These are invariant under every candidate swap, so the clock probability cancels in the conditional update.
+
+**Training.** A 24-unit hidden layer uses balanced batches to recognize reciprocal identity switches at any of the three cuts. We obtain 13,564 positive windows among 1,275,264 overlapping examples from simulated paths initialized with measured phase increments from ULMShare mice 10–12. Learned and proximity policies reserve 10% probability for uniform timing. The score selects the window. The model likelihood determines which pattern is drawn.
+
+**Test.** On 72 new 128-frame simulations with phase increments from mice 14–19, each scene starts with 12 chains after mixture initialization and one forward mobility sweep. We compare three joint rounds against one additional reverse mobility sweep. CPU times exclude setup and scoring. Budgets are measured, without exact time matching. The paired 95% bootstrap interval over six mouse-level means for learned minus uniform is [−0.00463, −0.00113] on visible detections and [−0.00732, +0.00313] at the endpoint. Multi-cut changes include hidden slots. More changes alone do not ensure correct long-range identity.
+
+[Sampler and training](src/sbulm/multi_time.py) · [Orbit symmetry and two-filter checks](tests/test_multi_time.py) · [Weights, scene scores and timings](results/long_bridge/multi_time.json)
+
+Use the same IQ, motion and mixture caches as below.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.multi_time ../mouse-cache
+python -m unittest discover -s tests -p test_multi_time.py
+```
+
 ## Do better cut marginals improve entire tracks?
 
 **Reusing samples helps more consistently than changing exchange rates.** With the mobility rule, averaging four sweeps reduces final-frame Brier from 0.866 to 0.838. The marginal rule selected at one cut shows no consistent advantage over the mobility rule on long paths.
