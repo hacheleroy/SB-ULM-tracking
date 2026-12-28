@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Which pair should exchange identities, and over what interval?
+
+**Learning the pair and timing together nearly doubles multi-cut changes relative to learning timing alone.** The extra changes give little evidence of better final identities. A full mobility sweep still wins at similar cost.
+
+![Group changes and Brier reductions on held-out simulated tracks](results/long_bridge/joint_windows.png)
+
+| Additional update | Multiple cuts | Visible Brier ↓ | Final Brier ↓ | CPU s per batch |
+|---|---:|---:|---:|---:|
+| Common start | — | 0.67754 | 0.91265 | — |
+| Uniform | 2.15% | 0.67661 | 0.91209 | 2.05 |
+| Timing only | 6.05% | 0.67591 | 0.91083 | 2.26 |
+| Joint, corrected | 11.59% | 0.67430 | 0.91181 | 2.51 |
+| Reverse mobility sweep | — | **0.65139** | **0.87682** | 2.36 |
+
+**Candidate selection.** Randomly partition 16 identities into groups of four. For each group sample 24 windows with replacement, independently of the current assignment. Each has three cuts at t, t+d and t+2d with d in {1, 2, 4} frames. A classifier scores all six pairs against this same list using separation, phase agreement and visibility before and after the cuts. We train on reciprocal switches in simulations using phase increments from ULMShare mice 10–12 (13,971 positives among 1,327,104 sampled windows). Timing normalizes scores within each pair and selects the pair uniformly. Joint normalizes across all 144 candidates. Each learned policy keeps a 10% uniform component.
+
+**Why correct the proposal?** Conditional on a common noise draw and fixed candidate lists, groups factorize. For a chosen pair and window j, draw from the exact eight-state conditional over the two finite intervals and the suffix. This draw is reversible on that orbit by construction. The pair's own features stay fixed, but reassigning it can change the scores of other pairs. Recompute the full selection probability on the same list and accept x → y with probability min(1, q(j|y)/q(j|x)). This makes the selected flow symmetric for each index j. Averaging over independent lists and partitions preserves the model posterior. The correction rejected 7 of 2,286 proposed changes. Invariance does not imply a finite run has converged.
+
+**Evaluation.** We use 72 new 128-frame simulations with phase increments from mice 14–19, 12 chains each, and a shared initial forward sweep. The table compares four rounds to one additional reverse sweep. Times exclude setup and scoring. Multi-cut changes include hidden slots. Paired 95% bootstrap intervals over six source means for Joint minus Timing are [−0.00334, +0.00011] on visible detections and [−0.00269, +0.00423] at the endpoint. Joint minus Uniform on visible detections is [−0.00418, −0.00011]. These scores measure agreement with simulated labels.
+
+[Sampler](src/sbulm/joint_windows.py) · [Detailed balance and permutation checks](tests/test_joint_windows.py) · [Weights, scores and timings](results/long_bridge/joint_windows.json)
+
+With the IQ, motion and mixture caches below, run
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.joint_windows ../mouse-cache
+python -m unittest discover -s tests -p test_joint_windows.py
+```
+
 ## Can we correct several crossings in a single draw?
 
 **Learning the update time raises the fraction of proposals changing multiple cuts from 1.66% to 7.53%.** This gives a small improvement in visible identity scores over uniform timing. The earlier full sweep remains considerably more effective at similar CPU cost.
