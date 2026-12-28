@@ -8,6 +8,37 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can we learn transitions for accurate marginals under a CPU budget?
+
+**Optimizing local marginal error gives a 20% reduction relative to the original pair rates.** Against the more recent mobility fit the difference is inconclusive. The selected rule is simple, a Barker rate multiplied by exp(3) relative to a unit self-loop.
+
+![Marginal errors at fixed time and fixed transition count](results/long_bridge/marginal_time.png)
+
+| Rate rule | 60 ms per 64 cuts | Steps per cut | 128 steps |
+|---|---:|---:|---:|
+| Previous pair rates | 0.02317 | 46.0 | 0.01596 |
+| Mobility fit | 0.01923 | 45.5 | **0.01168** |
+| Unit Barker | 0.02180 | 45.8 | 0.01375 |
+| Marginal fit | **0.01847** | 46.0 | 0.01208 |
+
+**Target.** At one temporal cut with fixed prefix and suffix tracks the posterior over permutations is proportional to the exponential of the sum of assigned log scores. A subset recursion computes the log permanent, then a backward pass gives all 256 assignment probabilities. Exhaustive checks cover 3, 5 and 7 tracks. The loss is the sum of squared probability errors per suffix, averaged over suffixes and cuts. This measures a conditional distribution at one cut. The earlier endpoint Brier scores concern complete trajectories.
+
+**Learning.** We sample 64 cuts per phase source from a forward sweep after mixture initialization, requiring a best pair gain above −4. The trajectories are simulated with 16 tracks, 128 frames and measured ULMShare phase increments. On mice 10–12, two rounds of derivative-free search compare 22 rate vectors using the finite-time occupancy loss directly. All candidates use the same Metropolis correction as the reversible pair benchmark. The rate multiplier is an even function of the exchange gain.
+
+**Test.** On 384 new cuts from mice 14–19, we rotate method order across eight repeats at 60 ms of single-thread CPU per batch. The paired 95% bootstrap interval over six mouse-level means for marginal minus mobility fit is [−0.00192, +0.00103]. At 128 transitions averaged over three repeats the ranking reverses. Exact evaluation alone averages 0.98 s per test batch, excluded along with cut construction. Timings and fitted parameters vary with hardware and load.
+
+**Timing sensitivity.** An initial sequential run gave the marginal fit 56 steps versus 80 for mobility, and errors 0.01776 versus 0.01494. We interleaved timing after observing this imbalance and kept the [pilot](results/long_bridge/marginal_time_pilot.json). The comparison does not establish a general speed advantage.
+
+[Implementation](src/sbulm/marginal_time.py) · [Enumeration and sampler checks](tests/test_marginal_time.py) · [Search and test results](results/long_bridge/marginal_time.json)
+
+Use the IQ and mixture caches below. A fresh fit needs a cache without marginal_fit.json or marginals*.pt from an earlier run.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=src
+python -m sbulm.marginal_time ../mouse-cache
+python -m unittest discover -s tests -p test_marginal_time.py
+```
+
 ## Can a sampler learn which pairs to exchange and when?
 
 **Refitting the pair probabilities increases the number of moves, with no clear improvement in endpoint identity.** Selectively skipping cuts costs accuracy relative to visiting every cut. A changed cut measures mobility, not effective sample size.
