@@ -8,6 +8,37 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a discrete flow transport the initial assignment to the posterior?
+
+**Correction reduces the learned proposal's marginal error by 60% at 16 updates. Block sampling still wins at fixed CPU time.** We learn the conditional transport at each temporal cut and compose these kernels in a tracking sweep. The exact teacher covers a single cut of 16 tracks. The full 128-frame posterior remains intractable here.
+
+![Squared error versus exact cut marginals and Brier versus CPU time for full trajectories](results/long_bridge/discrete_flow.png)
+
+| Kernel | One update | 16 updates | 400 ms | Mean updates in 400 ms |
+|---|---:|---:|---:|---:|
+| Balanced scores + MH | 0.13119 | 0.13065 | 0.12968 | 77.9 |
+| Learned flow, raw | 0.20159 | 0.12178 | 0.10593 | 46.0 |
+| Learned flow + MH | 0.11003 | 0.04833 | 0.04045 | 26.3 |
+| Block | **0.10913** | **0.02926** | **0.00808** | 123.4 |
+
+**Discrete flow matching.** Each source permutation is the current assignment, represented as identity in its own row coordinates. Draw 48 target permutations per training cut by sampling backwards through the exact log-permanent recurrence. A random reveal order defines a discrete path. At each tick swap the target row into the next column, then lock it. Fifteen steps suffice for 16 columns. A 16-unit hidden layer learns the conditional categorical transition by cross-entropy on these paths. It adjusts balanced log scores using swap gain, displaced score, current occupancy and time. Training uses 192 ambiguous cuts from phase sources 10–12.
+
+**Correction.** For fixed order, a destination determines the unique sequence of swaps, including self transitions. Evaluate its log probability in both directions by replaying the same reveal order with endpoints exchanged. Use the Metropolis–Hastings ratio from the full cut score and both path probabilities. The order is independent of the current assignment. Tests enumerate all 24 × 24 endpoint pairs for four tracks, verify normalization and detailed balance and compare teacher draws with exact marginals.
+
+**Exact cut evaluation.** Average squared marginal error per column over 384 held-out cuts from sources 14–19 and three random seeds. Each point averages one phase source. A pilot 120 ms limit could expire before a single update, so we used 400 CPU ms per batch of 64 for all methods. Timings include proposal setup and accumulation. Uncorrected draws are a diagnostic only.
+
+**Full trajectories.** On 72 new synthetic 128-frame scenes with measured ULMShare phase increments and 12 chains per scene, one corrected reverse sweep gives visible Brier 0.65756 in 5.93 CPU seconds per 12-scene batch versus 0.65990 in 2.53 s for Block. Final-frame Brier is 0.91234 versus 0.90727. An additional control repeats Block from the same warm start and averages a reverse and a forward sweep. It scores 0.63519 in 3.77 s. The two-pass timing comes from a separate replay with identical first-pass scores. Timings vary with hardware. Full-scene scores compare to simulated identities.
+
+[Code](src/sbulm/discrete_flow.py) · [Tests](tests/test_discrete_flow.py) · [Weights, exact-cut errors and movie scores](results/long_bridge/discrete_flow.json)
+
+Reuse the IQ, motion and initialization caches from the 16-track experiments. Missing exact cut caches are computed on demand.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.discrete_flow ../mouse-cache
+python -m unittest discover -s tests -p test_discrete_flow.py
+```
+
 ## Can a learned selector spend fewer updates on unambiguous groups?
 
 **The selector moves more identities together, but yields less accurate probabilities than the existing block sampler.** It loses to Block on each of six held-out phase sources and to random selection on five.
