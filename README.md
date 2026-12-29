@@ -8,6 +8,33 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do internal segment exchanges improve the timed sampler?
+
+**The best point estimate still comes from simple tail exchanges.** Swapping an entire internal segment in one move requires two compatible cuts. Only 14 of 288,317 attempts succeeded. A reversible sweep makes several local swaps in one transition much more often, yet it gives no clear improvement over the previous kernel.
+
+![Errors against the MCMC reference and the simulated labels, with proposal counts at a common CPU budget](results/long_bridge/interval_moves.png)
+
+| Kernel | Squared marginal error | Brier | Mean CPU (ms) | Multi-swap transitions per run |
+|---|---:|---:|---:|---:|
+| Previous learned tails | .002431 | .16677 | 30.07 | 0 |
+| Tuned tails | .002318 | .16638 | 30.07 | 0 |
+| Double cut | .003136 | .16710 | 30.34 | .058 |
+| Reversible sweep | .002620 | .16682 | 30.21 | 23.15 |
+
+**Moves.** Keep the path-cover density below and single-source Gibbs updates. Choose competing sources with the previous neural policy. A double cut traces two disjoint strings in the current state and swaps both entrance and exit links. Repeating the move with the same starts and length restores the original links. One Metropolis test accounts for all four score changes. In a separate exploratory variant prompted by poor pilot acceptance, follow two fixed MAP paths and apply successive Metropolis tail swaps. Choose the forward or reverse order with equal probability. Each product is the adjoint of the other, making their mixture reversible. The sweep can accept only part of the block.
+
+**Optimization.** Minimize mean squared successor error directly at 30 ms over 12 new mouse-10 training movies, two repeats and 16 schedules per family. Search pair rate (.15 or .45), neural score exponent (.55 or 1), block fraction (.2 or .6) and length (2 or 4). The double cut selects (.45, .55, .2, 4), the sweep (.45, 1, .6, 4). Tuned tails disable blocks in the sweep schedule. Negative lengths in the results encode sweeps. CPU timing includes proposal setup and excludes shared preprocessing. Check every 32 proposals and return MAP if setup exhausts the budget. Four of 960 runs used that fallback. Maximum time was 83.41 ms.
+
+**Evaluation.** Five repeats per arm on 48 new semi-synthetic movies using ULMShare phase snippets from mice 11 and 12. The two 204,800-step references below disagree by .000665. The sweep changes error by +.000189 versus previous tails (paired movie bootstrap 95% interval −.000257 to +.000539, 10,000 resamples, NumPy seed 67). Selection varies with hardware and timing. Neither score measures complete identity recovery.
+
+[Schedules, training losses and timed runs](results/long_bridge/interval_moves.json). Reuse the mouse caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_interval_moves.py
+python -m sbulm.interval_moves ../mouse-cache
+```
+
 ## Can reversible moves recover association probabilities faster?
 
 **At a 30 ms CPU budget, learned exchanges reduce squared marginal error by 54% relative to uniform exchanges.** The gain holds on 45 of 48 semi-synthetic movies. The improvement in the Brier score against simulated successors is smaller (3.1%, 33 of 48 movies).
