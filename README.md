@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Does joint endpoint and route selection improve sampling?
+
+**Learning which bridge to take raises acceptance from 7.2% to 12.5% when a route exists. Tail swaps still give the most accurate successor probabilities in the same nominal time.** Only 641 of 15,326 learned attempts offered a choice between different endpoint pairs.
+
+![Accepted blocks, squared successor error and proposal count by bubble count](results/long_bridge/joint_paths.png)
+
+| Kernel | Blocks accepted / attempted | Steps per run | Squared marginal error ↓ | Brier ↓ |
+|---|---:|---:|---:|---:|
+| Tails | — | 8430 | .004021 | .16916 |
+| Previous bridge | 680 / 123551 | 7156 | .004863 | .17114 |
+| Uniform joint draw | 259 / 15837 | 7318 | .004557 | .16956 |
+| Learned joint draw | 430 / 15326 | 7088 | .004878 | .17029 |
+| Frequent learned draw | 1615 / 72863 | 4211 | .006590 | .17274 |
+
+**Proposal.** Draw eight candidate pairs with replacement from a fixed graph-based selector and deduplicate. Trace four links from each start. The current paths determine the exits. Normalize one log-linear distribution over every feasible pair and nontrivial endpoint-preserving route in the list. Features describe the best alternative, route count, signed gain and number of switches. On 3,693 nonempty lists from 12 mouse-10 training movies, optimize expected accepted switches by summing length × min(q forward, exp(score change) × q reverse) over 9,962 actions with a quadratic penalty. The learned objective rewards motion, which need not minimize marginal error.
+
+**Correction.** Keep the auxiliary list fixed and rebuild all alternatives after the move. Accept with min(1, exp(score change) × q reverse / q forward), using the same pair and switch mask for the inverse. The list law cancels. Tests check detailed balance even when another pair loses alternatives. This guarantees invariance per step. Finite CPU stopping and initialization can still bias estimates.
+
+**Comparison.** Repeat four times on each of the 48 semi-synthetic movies below. Use the same two long reference chains, ULMShare phase sources 11 and 12 and 45% pair updates. Reserve 2.5% of pair attempts for eight-draw lists, 20% for Previous and Frequent. Uniform has 3,598 feasible attempts and Joint has 3,431. Joint minus Uniform error is +.000321 (paired 95% movie bootstrap −.000086 to +.000730). Joint minus Tails is +.000857 (+.000140 to +.001633). Average repeats first, then resample 48 movies 10,000 times with NumPy seed 69. The shared phase sources limit independence. Use within-run comparisons because throughput differs across machines. The 30 ms CPU target includes pair setup and excludes common preprocessing. Check every 32 steps. Mean times are 30.48–31.76 ms, maximum 128.64 ms. Five of 960 runs exhausted the budget in setup and returned MAP.
+
+[Weights and all timed outcomes](results/long_bridge/joint_paths.json). Use the three phase caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_joint_paths.py
+python -m sbulm.joint_paths ../mouse-cache
+```
+
 ## Can a learned bridge exchange paths with fixed endpoints?
 
 **The bridge accepts more blocks, yet tail swaps remain more accurate at 30 ms.** Across 48 semi-synthetic movies, the learned bridge accepts 1,123 of 248,775 attempts. A uniform draw over feasible alternatives already accounts for much of the gain over a fixed double cut.
