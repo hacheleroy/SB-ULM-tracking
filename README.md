@@ -8,6 +8,32 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can learned birth and death scores reduce fragmentation?
+
+**On the same 288 movies and detections, the new tracker improves global IDF1 and endpoint agreement at all three densities.** At nine bubbles, the increase in IDF1 is 0.023 (95% paired movie bootstrap interval 0.008–0.037, 10,000 resamples, NumPy seed 64). The two measured phase sources recur across movies. This interval describes movie variation conditional on those sources.
+
+![Identity F1, endpoint agreement and track counts for the two path models](results/long_bridge/life_bridge.png)
+
+| Distinct bubbles | IDF1 previous → joint | Endpoints linked | Mean tracks | Joint birth / death F1 |
+|---:|---:|---:|---:|---:|
+| 6 | .741 → .782 | 41.7 → 50.3% | 7.56 → 6.82 | .750 / .614 |
+| 9 | .624 → .646 | 24.1 → 29.1% | 11.22 → 9.96 | .566 / .508 |
+| 12 | .552 → .570 | 13.3 → 19.6% | 15.11 → 12.84 | .518 / .456 |
+
+**Model.** Keep the five-frame detector. A shared network embeds seven-frame envelope patches around peaks and predicts birth and death logits. A second head scores continuations using these embeddings, displacement and IQ features. Train on the 320 nine-bubble movies below using incoming and outgoing categorical losses with a no-link option plus binary endpoint losses. Endpoints are defined on detectable tracks under the five-frame link limit. The method is offline and sees neither the population size nor encounter times.
+
+**Sampling.** For a link from i to j the score is its continuation logit minus the death logit at i and birth logit at j, plus a bonus of 2 chosen on 48 validation movies. A path cover has mass proportional to the exponential of its summed scores. Report maximum-weight solutions above. Gibbs updates resample one successor among free destinations and termination. Each chain starts empty and retains six states from 24 random-order sweeps. Their mean IDF1 is .755, .635 and .555. These short runs establish neither mixing nor calibrated identity probabilities.
+
+**Interpretation.** Removing the bonus gives .643 IDF1 but 12.09 tracks at nine bubbles. Endpoint recovery allows intermediate identity mistakes. The comparison changes both context and event modeling. The measured phase snippets come from ULMShare while trajectories, lifetimes and images remain synthetic.
+
+[Movie-level metrics and validation sweep](results/long_bridge/life_bridge.json). Use the same three mouse caches and committed open_iq.json.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_life_bridge.py
+python -m sbulm.life_bridge ../mouse-cache
+```
+
 ## Can a tracker recover identities without scheduled encounters?
 
 **Fragmentation remains the main error.** With nine distinct bubbles over 48 frames the detector reaches F1 0.872. The global IQ solution returns 11.22 tracks on average and links the first and last visible detections of 24.1% of all bubbles. Relative phase improves IDF1 by 0.009 over an envelope control.
