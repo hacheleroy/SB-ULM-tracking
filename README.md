@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do the same detections belong to one trajectory?
+
+**On measured IQ from two mice, two-sided Rao–Blackwellization reduces long-range marginal error by 13.1% for identical chain states. Spending a similar CPU budget on a longer chain gives lower error.** These comparisons measure Monte Carlo accuracy under the tracking model. The acquisitions have no identity labels.
+
+![Squared same-path error across all lags and long lags, then long-range repeat variance](results/long_bridge/path_identity.png)
+
+| Data | Tails | Neural | Forward RB | Two-sided RB | Longer neural chain |
+|---|---:|---:|---:|---:|---:|
+| Mouse 11 | .02801 | .02808 | .02565 | .02407 | .02106 |
+| Mouse 12 | .06088 | .04681 | .04309 | .04101 | .03253 |
+| Native pooled | .04445 | .03745 | .03437 | .03254 | .02680 |
+| Hybrid | .06773 | .03920 | .03699 | .03609 | .02644 |
+
+**Path probabilities.** For each detection, condition on all other outgoing links. Normalize over stopping and every available successor, then follow each possible successor through its entire sampled suffix. Accumulate the probability of reaching every later detection and of ending at each terminal detection. Repeat with all edges reversed and average the two estimates of same-path probability. Terminal probabilities use the forward pass only. This preserves dependencies along a path. Exhaustive enumeration checks both expectations on a small graph.
+
+**Measured IQ.** Use the first 96 frames of two independent Open-H-RF ULMShare acquisitions (Rauby et al., CC BY 4.0). Fit on mouse 10 simulations. Mice 11 and 12 previously supplied phase snippets. Here the frozen detector processes the measured IQ after rank-three temporal clutter removal. Split each movie into two halves. From each half take four interior 16 × 16 tiles ranked by envelope contrast (99.7th percentile divided by median). No bubbles are injected. The 16 tiles share two animals and favor strong signals.
+
+**Metric.** Sum squared deviations from the reference over pairs separated by at least eight frames, divide by detection count and average tiles equally. Start the two 131,072-proposal references from MAP and singletons, discard one quarter and save every 256 proposals. Their mutual discrepancy is .01268 on native data. Repeat short chains six times from MAP with 8,192 proposals and stride 128. Two-sided RB improves all 16 native tile averages, reducing repeat variance from .03423 to .02937 and all-lag error from .07899 to .06160. Forward averaging reduces terminal error from .02609 to .02128.
+
+**Cost and labels.** Median CPU time for the combined diagnostic (raw plus both conditional passes) is 40.7 ms versus 39.9 ms for 14,336 proposals and raw path counting. This is a throughput check with shared random prefixes, without a strict time limit. On 16 new 48-frame hybrid movies with nine simulated bubbles, the long-range Brier score against known labels changes only from .046263 to .046237. The longer chain reaches .045649.
+
+[Per-tile errors, variance and CPU times](results/long_bridge/path_identity.json). Use the three mouse caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_path_identity.py
+python -m sbulm.path_identity ../mouse-cache
+```
+
 ## Can conditional averaging improve tail swaps?
 
 **Combining neural selection with Rao–Blackwellization (RB) reduces squared successor error by 53.6% at a 30 ms CPU target. The reduction reaches 56.3% on 48 new movies at fixed work.** This measures agreement with long reference chains. The Brier improvement against simulated identities is smaller.
