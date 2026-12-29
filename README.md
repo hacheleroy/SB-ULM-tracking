@@ -8,6 +8,32 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a tracker recover identities without scheduled encounters?
+
+**Fragmentation remains the main error.** With nine distinct bubbles over 48 frames the detector reaches F1 0.872. The global IQ solution returns 11.22 tracks on average and links the first and last visible detections of 24.1% of all bubbles. Relative phase improves IDF1 by 0.009 over an envelope control.
+
+![Identity, event and endpoint scores as the population changes](results/long_bridge/open_iq.png)
+
+| Distinct bubbles | Mean peak alive | Detection F1 | IDF1 envelope / IQ | IQ birth / death F1 | IQ endpoint link | Predicted tracks |
+|---:|---:|---:|---:|---:|---:|---:|
+| 6 | 4.51 | .926 | .735 / .741 | .631 / .519 | 41.7% | 7.56 |
+| 9 | 6.31 | .872 | .615 / .624 | .463 / .443 | 24.1% | 11.22 |
+| 12 | 8.08 | .836 | .540 / .552 | .432 / .355 | 13.3% | 15.11 |
+
+**Semi-synthetic movies.** Each trajectory starts independently between frames −9 and 32, lasts 13–29 frames and leaves permanently. Direction, offset and curvature vary independently. Overlaps emerge from motion. The network receives neither the event schedule nor the population size. Train on 320 nine-bubble movies with ULMShare mouse 10 phase snippets. Use 48 separate movies from the same phase source for validation. For each count test on 48 new movies each from phase sources 11 and 12. Geometry, visibility and PSFs are simulated. No separate temporary dropout process is imposed.
+
+**Stochastic bridge.** A five-frame convolutional detector produces subpixel peaks. Train a classifier for the next matched peak within five frames using distance, lag, confidence and amplitude, with or without relative phase. A single assignment solves a forward path cover. Every peak can terminate its path and every unclaimed peak starts a new one. After observing fragmentation we explored link bonuses 0–4. Validation IDF1 selected 4 for both models, at the edge of the search. The table uses deterministic solutions. Eight alternative solutions per movie perturb edge logits by logistic noise of scale 0.35. Their mean IDF1 is .736, .620 and .549. This approximate sampler has no posterior calibration guarantee.
+
+**Metrics.** Match detections within 1.5 pixels, then maximize identity overlap globally. Birth and death F1 allow one frame of timing error on matched tracks and omit events clipped at the relevant movie boundary. Endpoint agreement allows intermediate mistakes. Per-frame absolute count errors average 0.33, 0.82 and 1.34. The exploratory results do not measure in-vivo tracking accuracy.
+
+[Per-movie scores including unadjusted links](results/long_bridge/open_iq.json). Use the three mouse caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_open_iq.py
+python -m sbulm.open_iq ../mouse-cache
+```
+
 ## Can a bridge infer the number of bubbles and the paths?
 
 **From IQ alone the network gets the count right in 634 of 640 matched movies. Tracking identity through all three encounters is harder.** The final F1 falls from .934 at two bubbles to .360 at six. We supply the four stage boundaries, withhold counts and coordinates, and allow each stage to rotate independently.
