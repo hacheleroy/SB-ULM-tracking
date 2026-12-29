@@ -8,6 +8,30 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do joint draws preserve identity across repeated gaps?
+
+**On 16-bubble movies, first-frame identity Brier falls from 0.814 with local bridges to 0.734 with whole paths. Independently recombining segments of the same draws gives 0.731.** This control leaves little evidence for a specific benefit of retaining dependence across gap boundaries at this density.
+
+![Brier against initial labels by successive disappearance on the same movies](results/long_bridge/sequence_bridge.png)
+
+| Bubbles | Interpolation ↓ | Local bridge ↓ | Recombined ↓ | Joint ↓ | Joint top-1 |
+|---|---:|---:|---:|---:|---:|
+| 8 | 0.466 | 0.605 | 0.477 | 0.465 | 69.0% |
+| 16 | 0.919 | 0.814 | 0.731 | 0.734 | 41.3% |
+
+**Global model.** Learn an initial conditional step and a second-order Gaussian transition from 64 labelled simulations. Marginalize invisible coordinates analytically and retain a common assignment over all 128 frames. Each blocked Gibbs update chooses two tracks and samples their entire set of switches by forward filtering and backward sampling. For a gap, sum over eight incoming switch configurations for each outgoing switch. This allows assignments on both sides to change together. The earlier conditional Gaussian sampler can reconstruct the interior of a missing path given its flanks.
+
+**Paired comparison.** Replay all 20 test movies from the local benchmark below (21 gaps each, 1,260 returns). Labels select return sites for scoring only. Joint Brier improves over the local bridge on nine of ten movies at each size. The recombined control multiplies marginal transitions between successive returns from the same chain, removing cross-segment dependence. At eight bubbles the joint advantage over interpolation is only 0.0015. At sixteen, final-gap top-1 falls to 10%. The local return Brier against the most recent complete frame is 0.016 and 0.092.
+
+**Limits and checks.** Fixed population and known 1–3-frame gaps. Visible tracklets within a gap use nearest assignment. Ten chains each use 1,200 warm-up sweeps and 400 retained draws spaced three sweeps apart. Mean total variation between chain halves is 0.020 and 0.071 on returning detections. Finite-chain error remains. Mean wall time excluding compilation is 1.85 and 3.94 s per movie on this CPU. A two-bubble unit test compares the full joint law against dense Gaussian integration and enumeration across two gaps.
+
+[Parameters, timings and per-return distributions](results/long_bridge/sequence_bridge.json). Requires g++ with C++17 and the previous benchmark JSON.
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -p test_sequence_bridge.py
+PYTHONPATH=src python -m sbulm.sequence_bridge
+```
+
 ## Can a learned bridge reconnect tracks after a disappearance?
 
 **At 16 bubbles the bridge identifies 90.4% of returning detections locally, up from 76.8% with interpolation.** Local Brier improves on all ten new movies at that density. First-frame identity is harder to preserve. At eight bubbles it gets worse on seven of ten movies despite better local performance on average.
