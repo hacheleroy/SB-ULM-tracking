@@ -8,6 +8,33 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned bridge exchange paths with fixed endpoints?
+
+**The bridge accepts more blocks, yet tail swaps remain more accurate at 30 ms.** Across 48 semi-synthetic movies, the learned bridge accepts 1,123 of 248,775 attempts. A uniform draw over feasible alternatives already accounts for much of the gain over a fixed double cut.
+
+![Accepted blocks, squared successor error against reference chains and Brier score against simulated labels](results/long_bridge/endpoint_paths.png)
+
+| Kernel | Accepted blocks per run | Acceptance per attempt | Squared marginal error ↓ | Brier ↓ |
+|---|---:|---:|---:|---:|
+| Tuned tails | — | — | .002165 | .16618 |
+| Fixed cut | .55 | .040% | .002216 | .16613 |
+| Uniform feasible bridge | 4.84 | .371% | .002418 | .16620 |
+| Learned bridge | 5.85 | .451% | .002474 | .16634 |
+
+**Conditional law.** Trace four links from each selected source. Require disjoint paths and two real exits. Reassign paired detections at three intermediate layers. Each feasible route switches tracks at an even subset of the four boundaries, preserving both endpoints. A log-linear model weights the two-edge score change at each boundary. Fit its four coefficients by conditional maximum likelihood with a quadratic penalty on 3,330 eligible pilot states from 12 mouse-10 movies. The fitted weights (1.10, 1.04, 1.05, 1.03) lie close to the exact unit weights for this additive target. This small bridge enumerates at most seven alternatives.
+
+**Correction.** Draw a different route, excluding the current one from the normalizer. The reverse law excludes the proposed route instead. Accept with min(1, exp(score change) × reverse probability / forward probability). The two unordered vertices at each layer and the graph-based source selector are unchanged. Tests check flux balance, endpoint preservation and forbidden moves. Only 10,236 attempts had an alternative and only 3,938 had more than one. Conditional on availability the acceptance rate is 10.97%. The fixed cut exchanges all three internal nodes at once and permits one stopping exit.
+
+**Evaluation.** Reuse the two long references and held-out movies from the interval experiment below. Use 45% pair proposals with 20% of those reserved for blocks except in the tails control. Four fresh repeats per arm include proposal setup. Mean CPU times range from 30.05 to 30.23 ms with a 52.20 ms maximum and no MAP fallback. Relative to tails, bridge squared error increases by 14.3% (absolute paired difference +.000309, 95% movie bootstrap interval +.000038 to +.000614, 10,000 resamples with NumPy seed 68). MCMC reference error and simulated identities limit interpretation.
+
+[Training weights and per-run outcomes](results/long_bridge/endpoint_paths.json). Use the three ULMShare phase caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_endpoint_paths.py
+python -m sbulm.endpoint_paths ../mouse-cache
+```
+
 ## Do internal segment exchanges improve the timed sampler?
 
 **The best point estimate still comes from simple tail exchanges.** Swapping an entire internal segment in one move requires two compatible cuts. Only 14 of 288,317 attempts succeeded. A reversible sweep makes several local swaps in one transition much more often, yet it gives no clear improvement over the previous kernel.
