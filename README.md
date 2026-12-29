@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned bridge reconnect tracks after a disappearance?
+
+**At 16 bubbles the bridge identifies 90.4% of returning detections locally, up from 76.8% with interpolation.** Local Brier improves on all ten new movies at that density. First-frame identity is harder to preserve. At eight bubbles it gets worse on seven of ten movies despite better local performance on average.
+
+![Brier and accuracy at each gap, with the separate Brier score against first-frame labels](results/long_bridge/missing_bridge.png)
+
+| Bubbles | Method | Local Brier ↓ | Top-1 ↑ | First-frame Brier ↓ |
+|---|---|---:|---:|---:|
+| 8 | Previous interpolation | 0.101 | 93.6% | 0.466 |
+| 8 | Random walk | 0.186 | 85.2% | 0.745 |
+| 8 | Learned bridge | 0.045 | 97.6% | 0.605 |
+| 16 | Previous interpolation | 0.386 | 76.8% | 0.919 |
+| 16 | Random walk | 0.408 | 67.4% | 0.894 |
+| 16 | Learned bridge | 0.157 | 90.4% | 0.814 |
+
+**Learning and integration.** Fit a second-order Gaussian transition on 64 labelled synthetic movies. Each coordinate has conditional mean 1.767 times the last position minus 0.786 times the penultimate position and innovation SD 0.0666. The block likelihood for a missing track integrates out every intermediate coordinate analytically. The code also exposes the conditional Gaussian bridge and a path sampler. A random walk uses the same marginalization with zero velocity persistence.
+
+**Identity uncertainty.** Given two frames on either side, assign incoming detections jointly to visible intermediate tracklets or absent slots and to outgoing detections. Short tracklets and the flank pairings use minimum-distance matching. Eight chains resample disjoint pairs over the four local permutation choices, retaining 128 draws after 240 warm-up sweeps per chain. Mean split-chain TV is 0.006 at eight bubbles and 0.023 at sixteen. These marginals are approximate. We use future observations, a fixed bubble count and known gap windows.
+
+**Evaluation.** Ten new 128-frame simulations per size yield 420 and 840 returns. One quarter of bubbles disappear together for 1–3 frames every six frames. Local identity refers to the last complete frame before the gap. Ground truth selects the returning detections for scoring only. The previous method uses the frozen 12-draw, 24-sweep setting below. For first-frame identity, compose bridge marginals with the previous sampler's empirical transitions between complete frames outside gaps. This approximation can lose dependence across blocks. The old completed-data sampler still contributes to that global diagnostic. No measured IQ is used.
+
+[Per-return probability vectors and scores](results/long_bridge/missing_bridge.json). The rows field contains the new test movies. The previous field separately replays the ten earlier movies. Requires the checked-in crowd transport weights and g++.
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -p test_missing_bridge.py
+PYTHONPATH=src python -m sbulm.missing_bridge
+```
+
 ## Can a cheaper transport survive missed detections?
 
 **A smaller draw budget saves 30% of inference time on average. Identity recovery after gaps remains difficult.** We freeze the equivariant weights below and select the draw count, number of correction sweeps and proposal temperature by minimizing visible marginal TV plus 0.005 times CPU milliseconds per movie. This penalty is a user-adjustable computational trade-off. All 18 settings are compared on eight fresh, complete 32-frame validation movies. The selected setting uses 12 draws, 24 paired sweeps and temperature 0.65. With zero cost penalty the winner uses 32 draws, 24 sweeps and temperature 1.15.
