@@ -8,6 +8,32 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned transport preserve alternative track sets?
+
+**Five rounds of stochastic track merging improve successor probabilities relative to a short Gibbs chain.** On 288 semi-synthetic movies, mean categorical Brier score drops from .1658 to .1453, and two draws disagree on 7.47% of successors versus 5.02%. The mean sample IDF1 rises from .6510 to .6595. These comparisons use equal numbers of retained samples, with no compute matching or claim of converged Gibbs sampling.
+
+![Local probability scores, successor diversity and global identity recovery](results/long_bridge/merge_transport.png)
+
+| Bubbles | Gibbs / transport Brier ↓ | Top-choice calibration error ↓ | Pairwise disagreement | Sample IDF1 ↑ |
+|---:|---:|---:|---:|---:|
+| 6 | .097 / .084 | .047 / .039 | 3.3 / 4.7% | .757 / .770 |
+| 9 | .173 / .153 | .078 / .062 | 5.1 / 7.6% | .636 / .642 |
+| 12 | .227 / .199 | .096 / .071 | 6.7 / 10.1% | .560 / .566 |
+
+**Learned transport.** Start with one track per detection. Reveal a random subset of true successor choices during training. Learn the conditional law of the remaining links, including termination, using the frozen event network below, displacement, partial-track velocities and competing links. At inference each source chooses in one of five randomly assigned rounds. Rank proposals by their Gumbel-perturbed margin over stopping, enforcing at most one predecessor and one successor. Positive time increments guarantee paths. Each accepted merge decreases cardinality by one. The transport can only merge existing detections and cannot undo a merge.
+
+**Calibration and diversity.** Reuse the same 320 training and 48 validation movies. Validation Brier selected temperature 0.6 from 0.6, 1 and 1.4 using eight draws. Evaluate 16 independent transports and 16 retained states from 64 Gibbs sweeps per test movie. Score detection successors within the original candidate graph, counting missing feasible successors as stops. Average ten-bin top-choice calibration error per movie. Disagreement measures the fraction of different choices across distinct draw pairs. Dependence along a short chain can depress this measure. The untempered transport (Raw) gives better aggregate Brier (.1439) and calibration error (.0459) but more fragmentation and lower IDF1 (.6296). At nine bubbles it returns 12.61 tracks versus 10.96 after temperature selection.
+
+**Scope.** Held-out phase snippets come from ULMShare mice 11 and 12. Lifetimes, motion and image formation are simulated. The method approximates a distribution over feasible track sets. Neither full posterior calibration nor in-vivo identity accuracy follows from local scores.
+
+[Movie-level metrics and validation temperatures](results/long_bridge/merge_transport.json). Use the three mouse caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_merge_transport.py
+python -m sbulm.merge_transport ../mouse-cache
+```
+
 ## Can learned birth and death scores reduce fragmentation?
 
 **On the same 288 movies and detections, the new tracker improves global IDF1 and endpoint agreement at all three densities.** At nine bubbles, the increase in IDF1 is 0.023 (95% paired movie bootstrap interval 0.008–0.037, 10,000 resamples, NumPy seed 64). The two measured phase sources recur across movies. This interval describes movie variation conditional on those sources.
