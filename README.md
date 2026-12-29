@@ -8,6 +8,37 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can one transport handle different bubble counts?
+
+**Sharing the network computation across draws is useful at low cost.** On 16 bubbles the shared proposal plus eight paired Gibbs sweeps reaches identity TV 0.261 at 23.8 ms per movie. Sixteen Gibbs sweeps from displacement draws reach 0.404 at 23.6 ms. With more computation, 64 sweeps achieve 0.128. The reference itself has appreciable uncertainty.
+
+![Identity and link total variation, split-chain discrepancies and CPU costs](results/long_bridge/crowd_transport.png)
+
+| Mean identity TV ↓ | 8 bubbles | 12, unseen size | 16 bubbles |
+|---|---:|---:|---:|
+| Initial draws | 0.450 | 0.544 | 0.604 |
+| Gibbs 16 | 0.092 | 0.254 | 0.404 |
+| Four-step flow | 0.145 | 0.171 | 0.296 |
+| Flow + 8 sweeps | 0.063 | 0.105 | 0.211 |
+| Shared proposal + 8 sweeps | 0.069 | 0.125 | 0.261 |
+| Gibbs 64 | 0.038 | 0.061 | 0.128 |
+| Disagreement between reference halves | 0.009 | 0.014 | 0.037 |
+
+**Teacher.** Keep the displacement and acceleration penalties of the small exact benchmark. At each sweep randomly pair paths and resample each pair's entire switch sequence by two-state forward filtering and backward sampling, conditional on the two detections at each frame. The update preserves this posterior. Fit on 22 synthetic movies each at 8 and 16 bubbles, with four chains per movie (300 burn-in sweeps, 128 draws every five sweeps per chain).
+
+**Student.** A shared edge network uses displacement, row/column scaling, velocity changes from both soft and current assignments, the current link and interpolation time. Train with row and column cross entropy on links interpolated between noisy distance assignments and teacher samples. The four parallel steps perturb edge scores with Gumbel noise and solve a linear assignment at each boundary, replacing a whole link with probability 1/(4−j). This is an approximate proposal. The shared variant performs three deterministic refinements and branches at the last assignment. The score network is equivariant to independent detection permutations at each frame. Perturbed assignment is equivariant in distribution.
+
+**Evaluation.** Compare 32 paths with eight reference chains (3,000 burn-in, 384 retained every 20 sweeps per chain) on ten fresh 24-frame movies per size. TV averages half the L1 distance between identity marginals over frames and bubbles. Reference sampling takes 0.73–1.52 CPU seconds per movie. The maximum four-chain versus four-chain TV is 0.142 at 16 bubbles. Agreement does not guarantee mixing. All detections are visible and synthetic. No measured IQ is used here.
+
+Shared + 8 beats Gibbs 16 in 28/30 movies. Mean CPU times for the two methods are 10.4/9.6, 22.0/15.6 and 23.8/23.6 ms at 8, 12 and 16 bubbles. These are recorded timings, not enforced deadlines. Training targets and fitting cost another 2.42 and 4.23 CPU seconds offline.
+
+[Weights, per-movie timings and diagnostics](results/long_bridge/crowd_transport.json). The paired sampler requires g++ with C++17.
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -p test_crowd_transport.py
+PYTHONPATH=src python -m sbulm.crowd_transport
+```
+
 ## Can a learned transport amortize trajectory sampling?
 
 **The student learns local associations well. It is still slower than direct sampling on this small problem.** A synthetic sequence has four fully visible bubbles and 24 possible bijections at every boundary. Composing these permutations yields entire paths. The target penalizes displacement and changes in displacement with Gaussian scales 0.16 and 0.096. We can therefore draw exactly from this particular posterior by forward filtering and backward sampling.
