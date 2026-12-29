@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a bridge infer the number of bubbles and the paths?
+
+**From IQ alone the network gets the count right in 634 of 640 matched movies. Tracking identity through all three encounters is harder.** The final F1 falls from .934 at two bubbles to .360 at six. We supply the four stage boundaries, withhold counts and coordinates, and allow each stage to rotate independently.
+
+![Count, localization and endpoint identities across five counts and three imaging conditions](results/long_bridge/blind_iq.png)
+
+| Bubbles | Count accuracy | Final F1 | Random phase F1 | True paths F1 | Wider PSF F1 |
+|---|---:|---:|---:|---:|---:|
+| 2 | 100% | .934 | .621 | .945 | .898 |
+| 3 | 100% | .729 | .341 | .750 | .712 |
+| 4 | 99.2% | .607 | .260 | .652 | .556 |
+| 5 | 96.9% | .482 | .201 | .514 | .410 |
+| 6 | 99.2% | .360 | .167 | .388 | .296 |
+
+**Estimator.** A classifier predicts a distribution over counts 2–6 from the strongest envelope peaks per stage. At its mode, a shared patch network predicts eight 2D coordinates per peak. Complex samples along these inferred paths give transition scores. Normalize with 22 Sinkhorn iterations and repair missing mass. Decompose each balanced matrix into at most n² weighted bijections and sample independent transitions to form entire identity paths. This preserves first-order transition probabilities up to numerical tolerance. The approximate joint law depends on the decomposition. No permutation enumeration is required. The endpoint decision maximizes expected correct assignments by linear assignment.
+
+**Evaluation.** Train on 320 movies per count using resampled ULMShare phase from mouse 10. Test on 64 per count each from sources 11 and 12. Each movie has 32 frames with one random bubble hidden for 2–6 frames at each encounter. Match inferred tracklets to truth by spatial RMSE only for scoring, accepting at most 1.5 pixels. Endpoint F1 is twice the correctly linked count divided by predicted plus true count. A missing or poorly localized endpoint cannot score. The oracle supplies paths and count to the same association head. Frame phase rotation preserves envelopes. This metric and training count range differ from the earlier experiment.
+
+**Limits.** A wider PSF lowers count accuracy to 91.3% and mean final F1 from .622 to .574. In a separate equal-strength control F1 is .605, reducing the contribution of stable amplitude cues. The radial simulator randomizes orientations, drift, radius and curvature. Encounter timing, the count range and the assumption of a constant underlying population remain fixed. These tests use measured phase snippets with simulated motion.
+
+[Movie-level metrics and training history](results/long_bridge/blind_iq.json). Use the three mouse caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_blind_iq.py
+python -m sbulm.blind_iq ../mouse-cache
+```
+
 ## How long does IQ preserve identity through repeated overlaps?
 
 **After three encounters, four-bubble accuracy falls from 80.4% per encounter to 56.3% end to end.** The same network also handles five and six bubbles, unseen during training. At six its probability estimates become overconfident.
