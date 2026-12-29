@@ -7,10 +7,10 @@
 #include <algorithm>
 #include <cmath>
 
-extern "C" void draw(const double* y, const int* t, const int* gap,
+extern "C" void draw_iq(const double* y, const int* t, const int* gap,
                      const double* params, const double* bridge,
                      int T, int n, int* h, int burn, int thin, int count,
-                     unsigned seed, int* out) {
+                     unsigned seed, int* out, const double* links) {
     std::mt19937 rng(seed);
     std::uniform_real_distribution<double> U;
     std::vector<int> order(n),sw(T),back(2*T);
@@ -23,6 +23,12 @@ extern "C" void draw(const double* y, const int* t, const int* gap,
             auto pos=[&](int k,int bit,int offset=0){
                 return y+2*((t[k]+offset)*n+h[k*n+(bit?j:i)]);
             };
+            // Optional log phase factors between consecutive visible observations.
+            // Table 2*k is the edge into node k. Table 2*k+1 skips missing node k.
+            auto edge=[&](int k,int left,int right,bool skip=false){
+                int u=h[n*(k-1)+(left?j:i)], v=h[n*(k+skip)+(right?j:i)];
+                return links[((2*k+skip)*n+u)*n+v];
+            };
             auto loss=[](const double* x,const double* z,const double* u,double a,double b){
                 double d=x[0]-a*z[0]-b*u[0],e=x[1]-a*z[1]-b*u[1];
                 return d*d+e*e;
@@ -30,6 +36,8 @@ extern "C" void draw(const double* y, const int* t, const int* gap,
             double f[2]={0,0};
             for(int d=0;d<2;d++)for(int s=0;s<2;s++)
                 f[d]-=loss(pos(1,s^d),pos(0,s),pos(0,s),params[3],0)*params[4];
+            if(links)for(int d=0;d<2;d++)for(int s=0;s<2;s++)
+                f[d]+=edge(1,s,s^d);
             for(int k=2;k<T;){
                 int len=gap[k]; // k is the compressed intermediate node if len>0
                 int end=k+(len?2:0), choices=len?8:2;
@@ -42,10 +50,16 @@ extern "C" void draw(const double* y, const int* t, const int* gap,
                         for(int s=0;s<2;s++){
                             auto x=pos(k-2,s^A),u=pos(k-1,s);
                             if(!len){
+                                if(links)z+=edge(k,s,s^d);
                                 z-=w*loss(pos(k,s^d),u,x,a,b);
                                 continue;
                             }
                             auto v=pos(k,s^B),r=pos(k+1,s^B^C),q=pos(k+2,s^B^C^d);
+                            if(links){
+                                z+=edge(k+2,s^B^C,s^B^C^d);
+                                z+=std::isnan(v[0]) ? edge(k,s,s^B^C,true)
+                                    : edge(k,s,s^B)+edge(k+1,s^B,s^B^C);
+                            }
                             if(std::isnan(v[0])){
                                 // Analytic negative quadratic for both outgoing
                                 // detections, marginalizing every hidden position.
@@ -95,4 +109,11 @@ extern "C" void draw(const double* y, const int* t, const int* gap,
             std::copy(h,h+T*n,out);out+=T*n;
         }
     }
+}
+
+extern "C" void draw(const double* y, const int* t, const int* gap,
+                     const double* params, const double* bridge,
+                     int T, int n, int* h, int burn, int thin, int count,
+                     unsigned seed, int* out) {
+    draw_iq(y,t,gap,params,bridge,T,n,h,burn,thin,count,seed,out,nullptr);
 }

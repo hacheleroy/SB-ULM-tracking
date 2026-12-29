@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can measured IQ phase help after repeated crossings and gaps?
+
+**With sixteen bubbles, initial identity accuracy rises from 34.0% to 46.1% on 618 returns after repeated events.** We combine measured phase increments with simulated trajectories. These scores describe a semi-synthetic test.
+
+![Whole-trajectory first-frame Brier by gap and initial identity accuracy after repeated events](results/long_bridge/coherent_paths.png)
+
+| Bubbles | Evidence | Brier ↓ | Top-1 | Repeated-event Brier ↓ | Repeated-event top-1 |
+|---|---|---:|---:|---:|---:|
+| 8 | Positions | 0.474 | 70.7% | 0.693 | 55.0% |
+| 8 | Positions + phase | 0.431 | 75.2% | 0.647 | 62.2% |
+| 8 | Shuffled phase | 0.898 | 36.9% | 1.030 | 25.2% |
+| 16 | Positions | 0.732 | 42.4% | 0.824 | 34.0% |
+| 16 | Positions + phase | 0.668 | 54.9% | 0.789 | 46.1% |
+| 16 | Shuffled phase | 1.024 | 20.5% | 1.067 | 13.3% |
+
+**Phase model.** Extract envelope-linked snippets from 96 beamformed frames per mouse in [Open-H-RF ULMShare](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare) (Rauby et al., CC BY 4.0). Join snippets by rotating their first phase to the preceding endpoint and add 0.22 rad Gaussian noise. Learn von Mises transition factors at lags 1–4 from resampled snippets of mouse 10 (205 tracklets). At inference add the phase log likelihood to the learned Gaussian path model. Invisible positions remain analytically marginalized. IQ phase links the last and first visible detections across a gap.
+
+**Evaluation.** Reuse the same 20 simulated 128-frame movies, alternating phase sources 11 and 12 (179 and 563 tracklets). Initial phase is random. The link model receives visible observations only. Shuffle phases within each frame as a negative control. Use identical budgets across arms, six chains with 600 warm-up sweeps and 200 draws spaced two sweeps apart. This budget differs from the longer run below. The first two metrics cover all 420 and 840 returns. The last two cover 222 and 618 returns with at least two disappearances including the current gap and two earlier near crossings. Count a reversal of lateral order between jointly visible detections within 0.18 simulation units at either endpoint, spacing events at least three frames apart.
+
+**Limits.** Phase improves first-frame Brier in six of ten movies at eight bubbles and eight of ten at sixteen. For the latter, the mean difference is −0.064, with a paired movie bootstrap interval of −0.123 to +0.009 (10,000 resamples, seed 59). Phase snippets are selected for trackability and assigned independently of the simulated motion. Overlapping acoustic signals and true in-vivo identity are untested. The shuffled result shows the cost of an unreliable phase model.
+
+[Transition parameters and per-return scores](results/long_bridge/coherent_paths.json). Requires g++ with C++17 and the experimental dependencies. Cache the three beamformed files before running.
+
+```bash
+export PYTHONPATH=src
+mkdir -p ../mouse-cache
+python -m sbulm.mouse_iq ../mouse-cache
+python -c 'from pathlib import Path; import numpy as np; from sbulm.mouse_iq import SIZES, read; SIZES[12]=178547026909; p=Path("../mouse-cache"); np.save(p/"iq12.npy",read(12,p))'
+python -m unittest discover -s tests -p test_coherent_paths.py
+python -m sbulm.coherent_paths ../mouse-cache
+```
+
 ## Do joint draws preserve identity across repeated gaps?
 
 **On 16-bubble movies, first-frame identity Brier falls from 0.814 with local bridges to 0.734 with whole paths. Independently recombining segments of the same draws gives 0.731.** This control leaves little evidence for a specific benefit of retaining dependence across gap boundaries at this density.
