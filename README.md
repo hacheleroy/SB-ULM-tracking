@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## How long does IQ preserve identity through repeated overlaps?
+
+**After three encounters, four-bubble accuracy falls from 80.4% per encounter to 56.3% end to end.** The same network also handles five and six bubbles, unseen during training. At six its probability estimates become overconfident.
+
+![Local and final identity accuracy and final Brier. Shading indicates unseen counts.](results/long_bridge/set_iq_bridge.png)
+
+| Bubbles | One encounter | End to end | Random phase, end to end | All absent, end to end | Final Brier / uniform |
+|---|---:|---:|---:|---:|---:|
+| 2 | 94.4% | 86.3% | 46.5% | 72.7% | .182 / .500 |
+| 3 | 88.7% | 73.0% | 33.7% | 59.6% | .331 / .667 |
+| 4 | 80.4% | 56.3% | 23.9% | 46.3% | .523 / .750 |
+| 5 | 66.7% | 42.1% | 19.1% | 37.3% | .677 / .800 |
+| 6 | 51.5% | 27.2% | 16.3% | 29.4% | .824 / .833 |
+
+**Bridge.** Render 32 coherent IQ frames with jittered radial paths, shared drift and a fresh random permutation at each encounter. A temporal convolution estimates coordinates and visibility from nine matched filters per arm. A shared network scores incoming and outgoing arms using complex products across the encounter. Normalize the sum of pair scores over all permutations. Draw entire identity paths by sampling and composing the three bijections. Exact marginalization within this factorization gives final probabilities by matrix multiplication. Training includes permutation likelihood, final Brier, visibility and localization losses. Enumeration costs grow factorially.
+
+**Protocol.** Train on 480 simulated movies per count from two through four, using phase snippets from mouse 10. Test on 128 new movies each from phase sources 11 and 12 per count, with matched geometry and noise across conditions. One random bubble disappears for 2, 4 or 6 frames at each encounter. This can reveal identity through the pattern of missing echoes. We therefore also remove every bubble for the central two frames or keep all visible. At four bubbles final accuracy without gaps is 50.5%. Independent random frame rotations preserve envelopes. Scores use initial arm identity and multiclass Brier summed across alternatives. The binary score in the earlier pair experiment uses a different convention.
+
+**Limits.** With six bubbles mean maximum probability is 37.8% versus 27.2% accuracy. The 95% movie bootstrap interval for Brier is [.806, .842] (10,000 resamples, seed 61), spanning uniform. Visible and hidden coordinate RMSEs rise from .223 and .301 pixels at two bubbles to .409 and .481 at six. Count, nominal arm geometry and event timing are supplied. These are controlled simulations with resampled ULMShare phase, without in-vivo identity truth.
+
+[Per-movie scores and training history](results/long_bridge/set_iq_bridge.json). Use the three mouse caches described below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_set_iq_bridge.py
+python -m sbulm.set_iq_bridge ../mouse-cache
+```
+
 ## Which bubble exits on the right when the echoes overlap?
 
 **Phase helps identify the outgoing bubble. Localization at the crossing barely changes.** We learn positions, coordinate uncertainties and a binary identity distribution from twelve 16 × 16 images. A trajectory draw samples one permutation for the entire second half and Gaussian coordinate errors. A temporal network localizes on envelopes. Its predicted spots sample the complex field differentiably for the association head.
