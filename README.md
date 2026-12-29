@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned transport amortize trajectory sampling?
+
+**The student learns local associations well. It is still slower than direct sampling on this small problem.** A synthetic sequence has four fully visible bubbles and 24 possible bijections at every boundary. Composing these permutations yields entire paths. The target penalizes displacement and changes in displacement with Gaussian scales 0.16 and 0.096. We can therefore draw exactly from this particular posterior by forward filtering and backward sampling.
+
+![Identity and adjacent-link total variation with CPU costs on 32 frames](results/long_bridge/transport_teacher.png)
+
+| 32 paths per movie | Identity TV ↓ | Adjacent-link TV ↓ | CPU ms/movie |
+|---|---:|---:|---:|
+| Independent displacement links | 0.2210 | 0.10981 | 0.03 |
+| Two Gibbs sweeps | 0.0168 | 0.01296 | 3.17 |
+| Two rounds of local messages | 0.0327 | 0.00966 | 2.30 |
+| One learned step | 0.0461 | 0.01292 | 8.03 |
+| Four learned steps | 0.0270 | 0.00875 | 18.71 |
+| Four steps + one Gibbs sweep | 0.0183 | 0.00727 | 16.87 |
+| Direct posterior draws | 0.0139 | 0.00714 | 2.02 |
+
+**Training.** Generate 256 teacher paths per training movie (192 movies of 32 frames). At time t, independently switch each whole link from a displacement draw to the teacher with probability t. Train a shared classifier to recover teacher endpoints from two rounds of local messages, current links, neighbour conditionals and time. At step j = 0,…,3 sample new endpoints in parallel and replace links with probability 1/(4−j). An optional even/odd Gibbs sweep preserves the target distribution. One sweep cannot guarantee convergence from an approximate draw.
+
+**Audit.** Compare empirical marginals with 4,096 independent reference paths per held-out movie (64 movies). Total variation (TV) averages half the L1 distance over identities and frames or adjacent permutation pairs. Repeat reference identity TV is 0.00188. CPU times exclude common factor construction and vary across runs. Reference generation takes 113 ms/movie, training data 1.34 s and fitting 4.32 s. The cheaper 32-draw exact control rules out a speed advantage here.
+
+On 16 fresh 128-frame movies with frozen weights and 2,048 reference paths, identity TV goes from 0.4346 to 0.0970 and then 0.0497 after correction. Two Gibbs sweeps reach 0.0508 and direct draws 0.0502. This tests length transfer only. Missing observations, measured IQ and larger bubble counts remain separate benchmarks.
+
+[Weights, training loss and scores](results/long_bridge/transport_teacher.json)
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -p test_transport_teacher.py
+PYTHONPATH=src python -m sbulm.transport_teacher
+```
+
 ## Can each movie choose its own correction schedule?
 
 **Keep the six-path, five-sweep rule.** A sequence policy reduces a proxy for computation, yet gives higher Brier error and takes longer in a separate grouped execution. Shuffling its assignments across movies gives almost the same mean error.
