@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Where is path averaging worth the computation?
+
+**Conditioning one third of the endpoints by local Gini impurity reduces long-range Monte Carlo error by 9.5% on the same samples. It also beats a longer raw chain on 14 of 16 native IQ tiles at similar median cost.** With a compiled traversal, averaging at every endpoint gives the smallest error.
+
+![Squared same-path error for all pairs and long pairs, followed by median total CPU time per tile and run](results/long_bridge/sparse_identity.png)
+
+| Estimator | All pairs ↓ | Long pairs ↓ | Median CPU (ms) |
+|---|---:|---:|---:|
+| Raw | .05489 | .02680 | 29.49 |
+| Random third | .05128 | .02583 | 30.57 |
+| Neural third | .04748 | .02449 | 32.94 |
+| Gini third | .04687 | .02426 | 31.08 |
+| Full averaging | **.04408** | **.02371** | 32.48 |
+| Extended raw | .05150 | .02554 | 31.39 |
+
+**Selection.** In each direction rank detections using only the observed graph. Gini uses one minus the sum of squared local softmax probabilities including stop, before imposing exclusivity. Neural uses the previous ambiguity network, applying it also to the reversed graph. Random fixes a separate mask for each tile. At selected endpoints integrate the link over its feasible conditional distribution and follow the sampled path. At remaining endpoints use the realized link. Average both directions. The masks are fixed across states, preserving the target expectation. Enumeration checks the mixed estimator on a small graph.
+
+**Controls.** Reuse the two ULMShare acquisitions, reference seeds and native tiles below. Six neural chains per tile start at MAP and save every 128 proposals. All estimators share 14,336 proposals. Extended raw continues the same random prefix to 16,000. The C++17 kernel computes only pair probabilities, and all arms include this traversal, mask setup and sampling. Shared graph construction, compilation and training are excluded. Compare CPU times within this run. They are measured costs without hard deadlines.
+
+**Result.** Gini reduces the estimation component from 4.19 ms for full averaging to 2.97 ms and retains 82% of its long-range error reduction. The neural selector costs 4.69 ms. Gini improves all 16 tiles over raw and gives long-range errors .01917 and .02935 for mice 11 and 12. The reference measures agreement with long chains on two animals. True identities remain unobserved.
+
+[Per-repeat results](results/long_bridge/sparse_identity.json). Arrays contain sampling ms, estimation ms, all-pair error and long-pair error, in order. Use the same three mouse caches as below (Rauby et al., Open-H-RF, CC BY 4.0) and g++.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_sparse_identity.py
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m sbulm.sparse_identity ../mouse-cache
+```
+
 ## Do the same detections belong to one trajectory?
 
 **On measured IQ from two mice, two-sided Rao–Blackwellization reduces long-range marginal error by 13.1% for identical chain states. Spending a similar CPU budget on a longer chain gives lower error.** These comparisons measure Monte Carlo accuracy under the tracking model. The acquisitions have no identity labels.
