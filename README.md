@@ -8,6 +8,38 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a neural control variate reduce identity error at similar cost?
+
+**On 16 measured ULMShare tiles from two mice, a signed neural estimator reduces long-range squared error by 27.9% relative to a longer chain with full endpoint averaging.** It also reduces repeat variance by 30.3%. Most of this gain survives when the network sees only the temporal lag. Some signed estimates leave the probability interval.
+
+![Error against reference chains, variance over six runs and median CPU time. Lag uses only temporal separation.](results/long_bridge/neural_control.png)
+
+| Estimator | Long-pair error ↓ | Repeat variance ↓ | Median CPU (ms) | Outside [0,1] |
+|---|---:|---:|---:|---:|
+| Full endpoints | .023708 | .021122 | 29.36 | 0 |
+| Extended full | .022385 | .019678 | 32.52 | 0 |
+| Global coefficients | .019874 | .017315 | 32.82 | 2,787 |
+| Lag network | .016351 | .013917 | 33.18 | 6,448 |
+| Bounded neural mixture | .023707 | .021121 | 34.43 | 0 |
+| Signed network | .016150 | .013713 | 33.00 | 4,997 |
+| Clipped network | .016128 | .013691 | 33.02 | 0 |
+
+**Invariant controls.** Let H indicate that two detections share a path and let Kᵢ integrate the outgoing edge of detection i given all other outgoing edges. The first control is the previous two-sided endpoint estimate minus H. The second sums KᵢH − H across all sources and divides by the positive frame separation. Each term has zero expectation under the target. For every candidate link the compiled pass updates all affected pairs of ancestors and descendants. Exact enumeration checks each conditional difference and the stationary mean. The Markov chain is unchanged.
+
+**Learning.** On eight measured mouse 10 tiles, minimize variance across ten repeat chains per tile. A 12-unit hidden layer maps lag, reciprocal lag and endpoint ambiguity features to two coefficients. These depend only on the observed graph. Signed coefficients can extrapolate. The bounded variant uses a convex combination of raw, endpoint and all-link estimates. In the all-link average at most one ancestor per frame can affect a given pair. Changing the link of any other source leaves the indicator unchanged. Finite chains initialized at MAP can still have transient bias.
+
+**Evaluation.** Freeze all fits. Reuse 14,336 proposals and the two long references per tile from the previous experiment. Extended full uses 16,640 proposals. Median CPU includes graph-dependent features, sampling and estimation, excluding common preprocessing and training. These are measured times. The signed network beats extended full on all 16 tiles at lags of eight frames or more. Errors for mice 11 and 12 are .01285 and .01945. This tests sampler accuracy on two acquisitions without annotated identities.
+
+**Probability limits.** Of 1,210,056 forward-time pair estimates across all lags and repeats, 4,997 (0.413%) exceed the bounds by more than 1e−8. Clipping is a separate biased diagnostic. It does not impose global path consistency. Use the bounded estimator when per-pair probability bounds are essential.
+
+[Weights and tile results](results/long_bridge/neural_control.json). Use g++ and the three mouse caches below (Rauby et al., Open-H-RF, CC BY 4.0).
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_neural_control.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m sbulm.neural_control ../mouse-cache
+```
+
 ## Where is path averaging worth the computation?
 
 **Conditioning one third of the endpoints by local Gini impurity reduces long-range Monte Carlo error by 9.5% on the same samples. It also beats a longer raw chain on 14 of 16 native IQ tiles at similar median cost.** With a compiled traversal, averaging at every endpoint gives the smallest error.
