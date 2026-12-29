@@ -8,6 +8,33 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Which bubble exits on the right when the echoes overlap?
+
+**Phase helps identify the outgoing bubble. Localization at the crossing barely changes.** We learn positions, coordinate uncertainties and a binary identity distribution from twelve 16 × 16 images. A trajectory draw samples one permutation for the entire second half and Gaussian coordinate errors. A temporal network localizes on envelopes. Its predicted spots sample the complex field differentiably for the association head.
+
+![Yellow crosses show true centers and cyan circles show estimates above the held-out scores](results/long_bridge/overlap_posterior.png)
+
+| Imaging conditions | Input | Correct ID | Binary Brier | Overlap RMSE (px) | Final ID-aware RMSE (px) |
+|---|---|---:|---:|---:|---:|
+| Matched | Envelope | 50.4% | .250 | .265 | 5.23 |
+| Matched | IQ | 87.2% | .087 | .268 | 2.73 |
+| Matched | Random frame phase | 49.0% | .339 | .268 | 5.24 |
+| Wider PSF and more noise | Envelope | 52.8% | .251 | .745 | 5.61 |
+| Wider PSF and more noise | IQ | 85.0% | .113 | .865 | 3.40 |
+| Wider PSF and more noise | Random frame phase | 50.9% | .356 | .865 | 5.89 |
+
+**Controlled ambiguity.** We coherently add two equal-strength Gaussian spots before adding complex noise. Crossing and turning have identical unordered geometry. Identity is balanced and the midpoint is fixed. Train on 3,072 simulated encounters using resampled phase increments from ULMShare mouse 10 as below. Test on 512 encounters each with increments from mice 11 and 12, repeating the same scenes under imaging shift. The negative control rotates each IQ frame independently without changing its envelope. Scores average the two source-specific metrics. Overlap uses frames 6 and 7 in lateral order. Final errors use the most probable association.
+
+**Limits.** Nominal 80% IQ coordinate coverage falls from 84.0% to 53.6% under shift. These selected phase snippets are independent of simulated motion. The test assumes two visible bubbles throughout and provides no in-vivo identity labels. The longer multi-bubble benchmark below remains separate.
+
+[Probabilities, labels and training histories](results/long_bridge/overlap_posterior.json). Use the three mouse caches described below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_overlap_posterior.py
+python -m sbulm.overlap_posterior ../mouse-cache
+```
+
 ## Can measured IQ phase help after repeated crossings and gaps?
 
 **With sixteen bubbles, initial identity accuracy rises from 34.0% to 46.1% on 618 returns after repeated events.** We combine measured phase increments with simulated trajectories. These scores describe a semi-synthetic test.
