@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Which detections deserve a set of feasible alternatives?
+
+**Learning where to construct the proposal set cuts squared marginal error by 55.5% relative to uniform construction. Tail swaps retain the lowest mean error.** Under the learned policy, 63.2% of menu requests offer multiple alternatives. The previous bridge offers multiple endpoint pairs on 3.9% of requests. The new alternatives include single links and stops, so those fractions refer to different moves.
+
+![Successor marginal error, timed steps and Brier scores for each distinct bubble count](results/long_bridge/feasible_sets.png)
+
+| Kernel | Steps per run | Squared marginal error ↓ | Brier ↓ |
+|---|---:|---:|---:|
+| Tails | 13493 | **.002529** | **.16691** |
+| Previous joint bridge | 11523 | .002909 | .16766 |
+| Uniform feasible sets | 10983 | .006469 | .17289 |
+| Learned scan, Gibbs only | 13059 | .003445 | .16731 |
+| Learned feasible sets | 10269 | .002878 | .16732 |
+
+**Learning.** On the 12 mouse-10 training movies, regress each detection's reference Gini impurity (one minus the sum of squared successor probabilities) on graph scores and local competition. Use a two-layer network. Minimize actual squared marginal error at 30 ms over 18 combinations of scan exponent, partner weighting and menu frequency with three repeats. The selected policy raises predicted impurity plus .015 to power 1.5, weights swap partners and constructs menus on 10% of steps. Remaining steps are Gibbs updates using the same learned scan. The uniform control removes both learned preferences.
+
+**Feasibility and correction.** Fix the scanned source and enumerate free destinations, stopping and feasible swaps with an occupied destination. Require two real links for a swap. For log target increment d, assign weight min(1, exp(d)) times a symmetric partner factor. Recompute the menu after the proposed move and accept with min(1, old total weight / new total weight). The scan probability depends only on the fixed graph. An exhaustive small-graph test checks forward and reverse flux, ownership and stop moves. The kernel is reversible at each step. CPU stopping need not preserve exact stationarity.
+
+**Evaluation.** Five fresh repeats per arm on each of 48 semi-synthetic movies using ULMShare phase sources 11 and 12. Reuse the two long references below. Include proposal setup and exclude shared preprocessing. Mean CPU times range from 30.12 to 30.52 ms with a 119.76 ms maximum and one MAP fallback for Bridge. Learned minus Uniform is −.003591 (paired 95% movie bootstrap −.004414 to −.002821). Learned minus Tails is +.000349 (−.000159 to +.000895). Average repeats first, then resample 48 movies 10,000 times with NumPy seed 70. Shared phase sources and approximate references limit inference.
+
+[Policy search and 1,200 timed runs](results/long_bridge/feasible_sets.json). Use the three phase caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_feasible_sets.py
+python -m sbulm.feasible_sets ../mouse-cache
+```
+
 ## Does joint endpoint and route selection improve sampling?
 
 **Learning which bridge to take raises acceptance from 7.2% to 12.5% when a route exists. Tail swaps still give the most accurate successor probabilities in the same nominal time.** Only 641 of 15,326 learned attempts offered a choice between different endpoint pairs.
