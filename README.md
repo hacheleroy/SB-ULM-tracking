@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can conditional averaging improve tail swaps?
+
+**Combining neural selection with Rao–Blackwellization (RB) reduces squared successor error by 53.6% at a 30 ms CPU target. The reduction reaches 56.3% on 48 new movies at fixed work.** This measures agreement with long reference chains. The Brier improvement against simulated identities is smaller.
+
+![Marginal error and repeat variance by bubble count, followed by marginal error on fresh movies at fixed work](results/long_bridge/rao_tails.png)
+
+| Kernel and estimator | Timed error ↓ | Timed variance ↓ | Fresh error ↓ | Fresh Brier ↓ |
+|---|---:|---:|---:|---:|
+| Tail swaps | .003682 | .003024 | .002953 | .16979 |
+| Neural selection | .002612 | .002322 | .002235 | .16904 |
+| Tail swaps + RB | .002075 | .001695 | .001583 | .16830 |
+| Neural selection + RB | **.001708** | **.001522** | **.001290** | **.16803** |
+
+**Transition.** Use the ambiguity predictor below to weight single-source Gibbs updates. Multiply the previous pair selector by the geometric mean of the two source weights, retaining a 10% uniform mixture. Scores depend only on the observed graph, so tail swaps keep their usual Metropolis ratio. Use swaps on 45% of steps. On 12 training movies, compare three scan powers and four averaging intervals with three repeats. The search selects power 1 and one sample every 64 proposals.
+
+**Estimator.** At each saved state, for every detection i, normalize exp(link score) over stopping, its current successor and destinations free of other incoming links. Average those conditional probabilities instead of counting the realized links. The chain itself is unchanged. For the same saved neural states, repeat variance drops from .002612 to .001522. The exhaustive test verifies the expectation and the single-draw variance inequality on a small graph. Correlation between samples and finite stopping still matter.
+
+**Timing.** On the previous 48 semi-synthetic movies, average six repeats per arm. Unaveraged controls record states every 32 steps. Include proposal setup and estimation, excluding common graph construction. Median CPU times span 30.06–30.15 ms. There were 20 setup overruns returning MAP in 1,152 runs, maximum total 241.92 ms. On the 39 movies without fallback the combined error is .001353 versus .002753 for tails. Across all movies the paired difference is −.001974 (95% movie bootstrap −.002991 to −.001125). The difference versus RB alone includes zero (−.000960 to +.000192).
+
+**Replication.** Freeze the selected policy. Generate 48 fresh movies with the same two ULMShare phase sources, reconstruct two new 204,800-step references per movie and run 10,240 proposals six times. Both estimators use identical states sampled every 64 steps per chain. The combined method beats tails on 48/48 movies and RB alone on 39/48. Differences are −.001664 (−.001987 to −.001357) and −.000293 (−.000404 to −.000183). Bootstrap paired movie means 10,000 times with NumPy seed 71. Shared phase sources limit generalization to independent acquisitions.
+
+[Training search, timed runs and replication](results/long_bridge/rao_tails.json). Reuse the three phase caches below. CPU-based selection can vary by machine.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_rao_tails.py
+python -m sbulm.rao_tails ../mouse-cache
+```
+
 ## Which detections deserve a set of feasible alternatives?
 
 **Learning where to construct the proposal set cuts squared marginal error by 55.5% relative to uniform construction. Tail swaps retain the lowest mean error.** Under the learned policy, 63.2% of menu requests offer multiple alternatives. The previous bridge offers multiple endpoint pairs on 3.9% of requests. The new alternatives include single links and stops, so those fractions refer to different moves.
