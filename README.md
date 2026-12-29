@@ -8,6 +8,34 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can all identity probabilities come from one distribution over tracks?
+
+**A shared distribution over sampled path covers removes every observed probability violation.** For pairs at least eight frames apart it reduces squared error by 13.3% and repeat variance by 16.3% versus a longer raw chain, at 5.5% higher median CPU cost. It wins on 13 of 16 tiles. The signed network remains more accurate but can assign impossible probabilities.
+
+![Long-range squared error per detection, repeat variance and median process time on each held-out mouse.](results/long_bridge/coherent_control.png)
+
+| Estimator | Proposals | Error | Variance | CPU (ms) | Outside [0,1] | Exclusivity failures |
+|---|---:|---:|---:|---:|---:|---:|
+| Raw | 14,336 | .026799 | .024129 | — | 0 | 0 |
+| Full endpoints | 14,336 | .023708 | .021122 | 27.04 | 0 | 20 |
+| Signed | 14,336 | .016150 | .013713 | 31.55 | 4,997 | 1,101 |
+| Clipped | 14,336 | .016128 | .013691 | — | 0 | 837 |
+| Coherent | 14,336 | .017952 | .015321 | 37.88 | 0 | 0 |
+| Extended full | 20,480 | .019863 | .017636 | 35.20 | 0 | 19 |
+| Long raw | 23,040 | .020708 | .018296 | 35.91 | 0 | 0 |
+
+**Construction.** Freeze the signed neural control trained on mouse 10 below. For each of 112 retained covers, form a binary vector H of same-track indicators for every forward-time pair. Two detections share a track if their terminal detection is the same. Minimize the squared distance between the neural estimates and the weighted sum of these vectors over the probability simplex. Use 80 accelerated projected gradient steps on the Gram matrix, dropping constant coordinates. Every iterate after projection gives a valid distribution. The code checks the full mixture identity on each of 96 runs and saves the optimization gap. The median inverse sum of squared weights is 51.9 of 112, a concentration diagnostic that ignores chain dependence.
+
+**Evaluation.** Use six repeats on each of 16 measured 48-frame ULMShare tiles from mice 11 and 12 (Rauby et al., Open-H-RF, CC BY 4.0). Compare with the mean of two 131,072-proposal references started from MAP and singletons, discarding the first quarter. Sum squared errors and across-repeat variances over long pairs per detection, then average tiles. Count failures over all lags and repeats with tolerance 1e−8. Exclusivity fails when a detection's probabilities for one other frame sum above one. Times include sampling and estimation after graph setup. The projection preserves 78% of the signed control's variance reduction relative to raw sampling. It can introduce bias and cannot recover absent paths. These acquisitions have no annotated identities.
+
+[Per-tile errors, times, constraints and weight diagnostics](results/long_bridge/coherent_control.json). Reuse the mouse caches and g++ setup below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_coherent_control.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m sbulm.coherent_control ../mouse-cache
+```
+
 ## Can a neural control variate reduce identity error at similar cost?
 
 **On 16 measured ULMShare tiles from two mice, a signed neural estimator reduces long-range squared error by 27.9% relative to a longer chain with full endpoint averaging.** It also reduces repeat variance by 30.3%. Most of this gain survives when the network sees only the temporal lag. Some signed estimates leave the probability interval.
