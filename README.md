@@ -8,6 +8,30 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can reversible moves recover association probabilities faster?
+
+**At a 30 ms CPU budget, learned exchanges reduce squared marginal error by 54% relative to uniform exchanges.** The gain holds on 45 of 48 semi-synthetic movies. The improvement in the Brier score against simulated successors is smaller (3.1%, 33 of 48 movies).
+
+![Successor error against long chains, Brier score against simulated labels and accepted exchanges for 6, 9 and 12 bubbles](results/long_bridge/reversible_tracks.png)
+
+| Kernel | Squared marginal error ↓ | Successor Brier ↓ | Accepted swaps | Mean CPU (ms) |
+|---|---:|---:|---:|---:|
+| Single-source Gibbs | .007338 | .14277 | 0 | 30.08 |
+| Gibbs + uniform swaps | .005975 | .14126 | 36 | 30.64 |
+| Gibbs + learned swaps | .002735 | .13692 | 1,072 | 30.09 |
+
+**Target and correction.** Score each disjoint path cover by the sum of frozen event logits plus two per link, with zero for stopping. Sample from the exponential of this score. Random-scan Gibbs can split, merge or reconnect tracks. The mixed kernels spend half their proposals swapping the tails of two sources competing for a common top-four destination. An MLP trained on 128 nine-bubble movies predicts mean acceptance across eight pilot Gibbs states. Mix its normalized weights with 10% uniform exploration. The pair law depends only on the fixed graph, so the reverse pair has the same probability. Accept with min(1, exp(score change)), rejecting forbidden edges. Small enumerated cases test detailed balance and empirical marginals. Reversibility applies to each fixed-step kernel. Finite, timed chains can still be biased.
+
+**Protocol.** Use ULMShare mouse 10 phase snippets for training and mice 11 and 12 for testing, with simulated motion and lifetimes. Run three repeats from the same MAP per movie. Charge pair construction, scoring and histogram updates every 32 steps. Exclude offline training and shared detection, graph, adjacency and MAP work. Time checks at block boundaries allow overruns (maximum 99.76 ms for uniform, 30.91 ms for learned). Timing depends on hardware. Compare each successor distribution including stop to the mean of two 204,800-step chains, uniform from MAP and learned from singletons, dropping the first quarter. Their mean squared discrepancy is .000705. This reference remains approximate. Brier uses the restricted candidate graph and cannot establish full-track accuracy.
+
+[Per-movie references, timings and move counts](results/long_bridge/reversible_tracks.json). Reuse the three mouse caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_reversible_tracks.py
+python -m sbulm.reversible_tracks ../mouse-cache
+```
+
 ## Can a learned transport preserve alternative track sets?
 
 **Five rounds of stochastic track merging improve successor probabilities relative to a short Gibbs chain.** On 288 semi-synthetic movies, mean categorical Brier score drops from .1658 to .1453, and two draws disagree on 7.47% of successors versus 5.02%. The mean sample IDF1 rises from .6510 to .6595. These comparisons use equal numbers of retained samples, with no compute matching or claim of converged Gibbs sampling.
