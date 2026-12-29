@@ -8,6 +8,30 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a cheaper transport survive missed detections?
+
+**A smaller draw budget saves 30% of inference time on average. Identity recovery after gaps remains difficult.** We freeze the equivariant weights below and select the draw count, number of correction sweeps and proposal temperature by minimizing visible marginal TV plus 0.005 times CPU milliseconds per movie. This penalty is a user-adjustable computational trade-off. All 18 settings are compared on eight fresh, complete 32-frame validation movies. The selected setting uses 12 draws, 24 paired sweeps and temperature 0.65. With zero cost penalty the winner uses 32 draws, 24 sweeps and temperature 1.15.
+
+![128-frame paired tests with and without gaps, comparing visible marginal errors, CPU time and ground-truth Brier scores](results/long_bridge/gap_budget.png)
+
+| 128-frame method | TV to MCMC ↓ | ms/movie ↓ | TV + cost ↓ | Return Brier, 8 ↓ | Return Brier, 16 ↓ |
+|---|---:|---:|---:|---:|---:|
+| Gibbs 16 | 0.340 | 91.3 | 0.797 | 0.630 | 0.896 |
+| Previous shared + 8 | 0.275 | 84.3 | 0.697 | 0.625 | 0.942 |
+| Selected shared + 24 | 0.264 | 59.0 | 0.559 | 0.621 | 0.957 |
+| Gibbs 64 | 0.162 | 210.6 | 1.215 | 0.570 | 0.881 |
+
+**Paired stress test.** Replay five independent movies each at 8 and 16 bubbles both intact and with gaps. Hide a random quarter of bubbles for 1–3 frames every six frames. Infer unmatched endpoints with minimum squared-distance assignment and interpolate before inference. All methods use the same completion. No hidden coordinates or identities are used to impute. This is a fixed-count model with deterministic imputation. It does not integrate over possible missing paths or model births and deaths.
+
+**Two references.** TV compares initial-identity marginals at visible detections against six chains on the completed data (1,600 burn-in, 192 retained every 14 sweeps per chain). Split-chain TV averages 0.091 on 16-bubble movies with gaps. The multiclass Brier score instead uses the simulated identities. The last two columns evaluate only the first visible frame after each gap (210 and 420 returns). At 16 bubbles with gaps the selected schedule reaches TV 0.383 versus 0.382 for the previous shared method and raises visible Brier from 0.876 to 0.881. The average cost gain does not solve re-identification.
+
+[Validation grid, selected schedules and per-movie results](results/long_bridge/gap_budget.json). Recorded timings include completion and marginal estimation. Selection can change across machines. The benchmark reads the previous checked-in weights and compiles the paired sampler with g++.
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -p test_gap_budget.py
+PYTHONPATH=src python -m sbulm.gap_budget
+```
+
 ## Can one transport handle different bubble counts?
 
 **Sharing the network computation across draws is useful at low cost.** On 16 bubbles the shared proposal plus eight paired Gibbs sweeps reaches identity TV 0.261 at 23.8 ms per movie. Sixteen Gibbs sweeps from displacement draws reach 0.404 at 23.6 ms. With more computation, 64 sweeps achieve 0.128. The reference itself has appreciable uncertainty.
