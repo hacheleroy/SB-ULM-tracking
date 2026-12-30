@@ -8,6 +8,67 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can we separate moving bubbles from a changing background?
+
+**A dynamic background reduces reconstruction error for injected microbubbles on all seven ULMShare movies. Correctly identifying a returning bubble remains harder.** At 10% false links, the joint model recovers more returns than geometry alone and fewer than the earlier centered bridge on every movie.
+
+### Predicting measured IQ without injections
+
+![Native IQ prediction with three models and the incremental error from allowing a bubble component](results/long_bridge/joint_native.png)
+
+We hide frame five of ten before choosing any peaks. The optional model reduces normalized squared error by 3.4–20.9% relative to linear interpolation. The background alone beats interpolation on all seven movies, too. The optional component helps slightly on mice 13 and 16, with both paired intervals crossing zero. **There is no clear incremental gain from explicit bubbles on native IQ.** The background covariance can absorb naturally occurring bubble echoes.
+
+| Mouse | Interpolation | Background only | Optional bubbles | Reduction vs interpolation |
+|---|---:|---:|---:|---:|
+| 13 | .221130 | .190513 | .190275 | 14.0% |
+| 14 | .310510 | .267099 | .268037 | 13.7% |
+| 15a | .001083 | .001027 | .001047 | 3.4% |
+| 15b | .002405 | .002082 | .002153 | 10.5% |
+| 16 | .407332 | .325697 | .323949 | 20.5% |
+| 17 | .036762 | .028695 | .029094 | 20.9% |
+| 18 | .109592 | .093441 | .096491 | 12.0% |
+
+The shaded area marks three new animals. We use acquisition 1 throughout except 15b, the second acquisition of mouse 15. Panel B divides the paired error difference (optional minus background) by the observed interpolation error. Negative favors optional bubbles. The 95% intervals use 2,000 paired resamples of 64 spatial tiles, keeping four clips together. The optional model beats interpolation with intervals excluding zero in six movies (exception 15a). These are within-movie estimates, with no correction for multiple comparisons.
+
+### How the joint model works
+
+At each spatial Fourier frequency we add the coherent sum of moving point responses to a proper complex Gaussian background. We estimate a ten-frame covariance from overlapping windows on the first 48 frames of each movie. We shrink it 5% toward a temporally white spectrum and add a 0.1 noise floor. Two random complex coefficients add a constant level and a linear trend with relative variance 0.04 on normalized time from −1 to 1. We estimate their common scale from the observed outer three pixels of each tile relative to prefix power. The nearest power of two, minus one and clipped below at zero, defines the excess variance multiplier. These are fixed engineering choices.
+
+We integrate the background and Gaussian bubble gains analytically for each sampled trajectory configuration. The estimated bubble image is the weighted mean of the coherent fields. To fill the missing frame, we condition the background on the residual after subtracting predicted bubble contributions from the five later frames. The four earlier frames supply background context and phase marks. Finally we add back the predicted bubble field at the hidden time. Estimating the background directly from the mixture would count part of the bubble signal twice.
+
+On native IQ we use 512 draws, eight proxy peaks on each side and zero initial velocity. The optional model averages the forced eight-source model and background alone using an estimated likelihood ratio with equal prior odds. Peak locations and nuisance scale come from visible data. This weight is a diagnostic and has no validated interpretation as a probability of physical presence. Native identities are unknown.
+
+### Separating a known signal and linking returns
+
+![Reconstruction error for all injected frames and weak echoes, followed by identity recovery at a matched false-link rate](results/long_bridge/joint_separation.png)
+
+For each movie we inject eight sources in 256 scenes using frames 49–96. Replaying the same random draws with zero point response recovers the background for scoring only. The analysis uses the central 15 by 15 pixels. A and B show squared error divided by injected energy on a log scale. Bars use 2,000 paired scene resamples. B isolates the first frame, before any bright return, using all six frames for inference. This is smoothing on observed data. The native test above withholds the target.
+
+| Mouse | All frames, static → dynamic | Weak first frame, static → dynamic | Recovery, geometry / joint / centered |
+|---|---:|---:|---:|
+| 13 | .256 → .220 | .574 → .484 | 5.0 / 5.9 / 11.4% |
+| 14 | .187 → .156 | .470 → .430 | 4.6 / 7.8 / 12.5% |
+| 15a | 1.142 → .224 | 2.798 → .628 | 5.4 / 7.2 / 9.1% |
+| 15b | .366 → .178 | 1.008 → .532 | 4.1 / 8.3 / 12.1% |
+| 16 | .195 → .166 | .587 → .494 | 4.5 / 5.5 / 12.3% |
+| 17 | .148 → .134 | .439 → .391 | 4.8 / 9.3 / 12.8% |
+| 18 | .166 → .134 | .589 → .483 | 5.3 / 5.6 / 12.9% |
+
+The static ablation removes an unknown constant with temporally white residuals. Both runs share proposals, innovations, point response and gain dynamics. Dynamic modeling lowers weak-frame error by 8.6–77.5%. The largest effect comes from mouse 15. Association requires additional information even when the summed complex field is accurate.
+
+**Sampling and calibration.** The target uses the geometry prior with exclusive returns and a truncated geometric exit duration. Of 1,024 draws, half come from this prior and half from the local network guided by partial centering. Multiply the field likelihood by the prior divided by the mixture proposal, using exact assignment partitions. Median ESS ranges from 20 to 75, so residual sampling error matters. The hybrid mixes the resulting marginals with the local network using the previous frozen ESS gate. Its Brier score is worse than the centered bridge on six movies. All seven paired intervals for hybrid minus centered recovery include zero. The 10% false-link operating point among nonreturning sources is interpolated retrospectively. The recovery denominator is the number of returning sources. Anchors and candidate lists are supplied.
+
+[Python experiment](src/sbulm/joint_background.py) · [Complex field decoder](src/sbulm/joint_background.cpp) · [Results and paired intervals](results/long_bridge/joint_background.json) · [Tests](tests/test_joint_background.py)
+
+Use [ULMShare](https://doi.org/10.1038/s41597-026-08523-2) (Rauby et al., CC BY 4.0) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare). Follow the CPU setup below with g++, h5py and hdf5plugin. The first Python command can be skipped if iq10.npy is present. The second reads the required ranges for seven movies and regenerates both plots. Mouse 10 supplies the frozen motion and coherence model. The six evaluation animals each provide their own unlabeled prefix.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.mouse_iq ../mouse-cache
+python -m sbulm.joint_background ../mouse-cache
+python -m unittest discover -s tests
+```
+
 ## Does a larger effective sample size improve tracking?
 
 **The learned sampler reduces Monte Carlo variance across three new ULMShare mice. Association accuracy does not consistently improve.** On mouse 14 the sampler raises effective sample size (ESS) by 15.5% and worsens Brier score by 0.00332 (paired 95% interval 0.00082 to 0.00583).
