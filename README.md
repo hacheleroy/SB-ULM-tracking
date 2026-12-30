@@ -8,6 +8,36 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## How fast does joint transport lose its initial bias?
+
+**Sixteen correction sweeps reduce estimated squared bias by 79% and mean squared error by 24.6%.** Eight sweeps already reach .00828 error in 86 ms. Doubling the sweeps costs another 62 ms for a further 4.9% reduction. At short budgets the earlier frozen network remains competitive.
+
+![Long-range association bias, repeat variance and reference error by median CPU time](results/long_bridge/joint_transport.png)
+
+| Sweeps | Joint CPU (ms) | Joint squared bias | Joint variance | Joint MSE | Frozen CPU (ms) | Frozen MSE |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 22.48 | .003521 | .006380 | .010435 | 15.23 | .011128 |
+| 1 | 30.01 | .002851 | .006402 | .009786 | 23.15 | .009417 |
+| 2 | 37.55 | .002171 | .006256 | .008961 | 31.61 | .008910 |
+| 3 | 45.73 | .002274 | .006538 | .009346 | 39.69 | .009289 |
+| 4 | 54.37 | .001724 | .006627 | .008884 | 47.58 | .008546 |
+| 8 | 85.93 | .001427 | .006319 | .008281 | 79.26 | .008677 |
+| 16 | 147.45 | .000738 | .006602 | .007873 | 142.17 | .008345 |
+
+**Training.** Distill the coherent teacher distributions from mouse 10 (eight tiles, four runs of 112 covers each). Two shared layers of 24 and 16 units feed two heads. Minimize the sum of teacher-weighted next-link cross-entropies for whole-cover generation and eight-source conditional redraws for 600 AdamW steps. The backward pass restarts within each block for the second head. Mask occupied exterior destinations exactly. Metropolis–Hastings uses both sequential normalizers, preserving the target at stationarity. Frozen reuses the earlier initializer for both tasks. Acceptance among changed proposals through sweep 16 rises from 65.6% to 81.2% with joint training.
+
+**Audit.** Use eight repeats of 112 fresh covers on each of 16 unlabelled 48-frame tiles from mice 11 and 12 (Rauby et al., ULMShare, Open-H-RF, CC BY 4.0). Compare same-track probabilities at lags of at least eight frames. Two independent chains start at the MAP and singletons, each running 524,288 proposals with the first quarter discarded and thinning by 256. CPU includes feature and score setup, sampling and one marginal readout. Graph construction, diagnostics and training are excluded.
+
+For repeat mean m, references r and s, n detections and summed sample variance V per detection, estimate squared bias by (m−r)·(m−s)/n − V/8. This assumes independent unbiased references. MSE against the reference average equals this estimate plus V plus ‖r−s‖²/(4n), averaging .000534 for the last term. Keep negative estimates (7/16 at sweep 16). Squared bias decreases on 15/16 tiles between endpoints, with most residual on mouse 12. The reference chains can share bias. These scores assess posterior approximation and do not establish true bubble identities.
+
+[Weights, losses, timing repeats and per-tile decomposition](results/long_bridge/joint_transport.json). Reuse g++ and the three mouse caches.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_joint_transport.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m sbulm.joint_transport ../mouse-cache
+```
+
 ## Can a learned transport generate new tracks and correct its own bias?
 
 **Generating covers from scratch and applying three Metropolis–Hastings sweeps reduces long-range error by 39.6% relative to the longer MCMC chain, at 12.2% higher median CPU cost.** Error falls on 13 of 16 held-out ULMShare tiles. The error of the six-run average remains higher, so finite-run bias is a concern.
