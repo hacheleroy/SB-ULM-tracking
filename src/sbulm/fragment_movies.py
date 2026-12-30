@@ -42,6 +42,9 @@ def simulate(field, psf, pool, k, seed, mode="faint"):
     # have different offsets and directions around the middle of the clip.
     birth = rng.integers(0, 17, k)
     end = rng.integers(30, T, k)
+    if mode in ("turnover", "turnover_random"):
+        birth = rng.integers(0, 30, k)
+        end = np.minimum(T - 1, birth + rng.integers(9, 29, k))
     v = rng.uniform(-0.18, 0.18, (k, 2))
     origin = rng.normal(0, 1.15, (k, 2))
     u = t[:, None, None] - 23
@@ -72,7 +75,7 @@ def simulate(field, psf, pool, k, seed, mode="faint"):
             * np.r_[1, np.concatenate(parts)[: T - 1]].cumprod()
         )
     amp = rng.uniform(4.0, 9.0, (1, k)) * np.exp(0.10 * rng.normal(size=(T, k)))
-    if mode == "scramble":
+    if mode in ("scramble", "turnover_random"):
         phase = np.exp(1j * rng.uniform(-np.pi, np.pi, (T, k)))
     elif mode == "switch":
         # Independent change points for different sources. The phase gate
@@ -80,8 +83,10 @@ def simulate(field, psf, pool, k, seed, mode="faint"):
         period = rng.integers(8, 17, size=k)
         shift = rng.integers(0, 2 * period)
         corrupt = ((t[:, None] + shift) // period) % 2 == 1
-        phase = np.where(corrupt, np.exp(1j * rng.uniform(-np.pi, np.pi, (T, k))), phase)
-    elif mode not in ("faint", "blackout"):
+        phase = np.where(
+            corrupt, np.exp(1j * rng.uniform(-np.pi, np.pi, (T, k))), phase
+        )
+    elif mode not in ("faint", "blackout", "turnover"):
         raise ValueError(mode)
     alive = (t[:, None] >= birth) & (t[:, None] <= end)
     weight = (

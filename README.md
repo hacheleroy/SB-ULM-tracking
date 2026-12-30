@@ -8,6 +8,87 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Which tracking gains survive a change in bubble lifetime?
+
+**The global assignment law estimates path counts accurately when bubble lifetimes follow the training simulator. Shortening the lifetimes exposes a strong prior.** On ULTRA-SR, adding masked magnitude evidence improves reconnection on the first movie. The second movie still favours a tracker that can revise adjacent matches.
+
+### 1. An order-invariant distribution over exclusive track sets
+
+![Whole-cover score, path-count error and sensitivity to shorter lifetimes](results/long_bridge/set_counts.png)
+
+Draw independent standard Gumbels for links and stops. Return the exclusive matching that maximizes
+
+$$
+\sum_{ij\in M}(s_{ij}+\epsilon_{ij})+
+\sum_{i\ \mathrm{stops}}\epsilon_i-\frac{\lambda}{2}(C-\hat C)^2,\qquad C=n-|M|.
+$$
+
+Every unmatched head starts a trajectory. The count term uses stop slots with successive costs $\lambda(j+1/2-\hat C)$ for zero-based slot index $j$. Ridge regression predicts $\hat C$ from the timing histogram, overlap and forced births and stops. For zero penalty the count comes entirely from competition between links and stops. The model learns neural edge utilities by differentiating the expected perturbed maximum minus the utility of the labelled assignment. Each stochastic gradient uses the difference between two edge indicators. This defines an implicit joint distribution via random optimization. Edge perturbations do not imply an exact Gibbs posterior.
+
+Reindexing the given fragment graph permutes the scores and feasible solutions. With noise attached to the corresponding links and stops, none of 2,304 paired solutions changed under random permutations of vertices and edges. This check covers the geometry and IQ experts in 1,152 scenes. It concerns association conditional on an existing graph.
+
+Train on 768 injections on mice 10–11 with 3, 4, 6, 8, 9 or 10 sources. The validation grid on mouse 12 minimizes cover score plus two-step Brier plus 0.1 times count MAE on resampled and randomized phase. It selects geometry with zero explicit count penalty. Evaluate 32 draws per scene on nine recordings, averaging mouse 15's two recordings first, then weighting eight mice equally. The earlier sequential model used fewer training counts and different features. The comparison below measures the entire pipeline change.
+
+| Four or eight injected sources | Cover score ↓ | Two-step Brier ↓ | Count MAE ↓ |
+|---|---:|---:|---:|
+| Previous sequential IQ gate | .2747 | .2203 | .504 |
+| Global geometry | .2591 | .2151 | .032 |
+| Global geometry with count penalty 2 | .2592 | .2152 | .030 |
+| Global IQ | .2554 | .2115 | .028 |
+| Adaptive lifetime mixture | .2526 | .2099 | .176 |
+
+Count MAE uses the sampled mean number of paths over the clip. Global geometry reduces the cover score on all eight backgrounds (difference −.0156, exploratory paired 95% bootstrap interval −.0231 to −.0084, 10,000 resamples). The two-step interval includes zero. On five and seven sources, absent from training, count MAE is .022 for geometry and .183 for the adaptive model.
+
+**Lifetime stress test.** Originally, births fall in frames 1–17 and final frames in 31–48. Allow births through frame 30 and lifetimes of 10–29 frames truncated at the movie boundary. Geometry now undercounts by 1.148 paths on average. We then refit with both schedules crossed with both phase regimes, using the same mice 10–11. A logistic classifier uses timing and graph density to choose between the original geometry and mixed IQ laws for each draw. It receives no regime label at inference. The refit and gate were motivated by these test results and remain exploratory.
+
+| Shorter lifetimes | Cover score ↓ | Count MAE ↓ |
+|---|---:|---:|
+| Original geometry | .3966 | 1.148 |
+| Original IQ | .3693 | 1.097 |
+| Mixed training with IQ | .2810 | .594 |
+| Adaptive lifetime mixture | .2976 | .765 |
+
+### 2. Does a masked complex likelihood help associations?
+
+![Fixed likelihood weights and changes in whole-cover score after learning the weight or shuffling evidence](results/long_bridge/echo_ablation.png)
+
+For each recording, learn a three-component circular complex Gaussian density on 48,000 masked pixels in frames 1–48. Four spatial neighbours and two temporal neighbours predict the missing IQ value. The density fit uses no tracker. During association in frames 49–96, compare the residual at a candidate midpoint before and after subtracting the predicted echo at 35% amplitude, including its spatial footprint on the conditioning ring. The two temporal neighbours stay fixed. Add the clipped conditional log density ratio directly to the link utility. This is a local composite likelihood. Candidate phase forecasts still use the earlier chain-based model, and identity training uses injections.
+
+With resampled phase the cover score rises from .2591 to .3554 at unit weight, and to .2617 at weight .1. A shuffled ratio at .1 gives .2617. The grid favours zero weight, with .025 almost tied. In a separate refit the network sees the ratio as an additional input. Panels B and C show paired changes against a refit without this input and the same network with shuffled ratios. The latter intervals include zero in every regime. The complex likelihood has no demonstrated incremental benefit here.
+
+### 3. Independent ULTRA-SR identities at equal CPU deadlines
+
+![End-to-end identity F1 and Brier scores at equal CPU deadlines on the two ULTRA-SR movies](results/long_bridge/utility_ultra.png)
+
+Use both 500-frame synthetic challenge movies with simulator identities. The two 20-frame demos supply training and thresholds. These challenge movies have informed earlier work, so they are independent of training labels but familiar to the developers. The released video used here contains magnitude only. We transfer the random-utility construction and refit its scores on the demo graphs. No complex phase is inferred from intensity.
+
+Freeze the velocity filter's adjacent links. Candidate gaps span 2–4 frames. Estimate a 16-bin conditional histogram of masked intensities given two flanking observations on demo pixels without tracks. Score each candidate by the log ratio between the conditional and marginal probability of the interpolated midpoint intensity. This transfers a stationary-pixel density to a moving path. The degree correction replaces the demo point-decision offset with half the sum of log candidate degrees at both ends. We introduced it after seeing too many joins on the dense movie.
+
+Timing starts from the common graph and cached acoustic features. Each method scores links, samples and decodes marginal frequencies into an exclusive assignment after every two draws. Retain the last complete result before the common process CPU deadline of 40 or 600 ms per block, respectively. Exclude preprocessing, compilation, training, evaluation and the discarded overrun. Four blocks of 128, 128, 128 and 116 frames per movie, three seeded repeats, single-threaded CPU. The ranges in the plot show repeat variability. They do not measure uncertainty across acquisitions.
+
+| Timed sampler | F1 at 32 frames, 2.84 / 7.24 MHz (%) ↑ | Link Brier ↓ |
+|---|---:|---:|
+| Previous logistic utilities with perturbations | 15.82 / 21.60 | .278 / .354 |
+| Ordered greedy draws | 15.57 / 21.14 | .312 / .359 |
+| Global draws, same utilities | 15.72 / 21.60 | .308 / .373 |
+| Global + magnitude | 16.19 / 21.61 | .260 / .361 |
+| Degree correction | 15.90 / 21.29 | .262 / .075 |
+| Degree correction + magnitude | 16.45 / 21.40 | .239 / .065 |
+| Same, magnitude shuffled | 13.08 / 19.83 | .285 / .078 |
+
+Identity F1 counts every reference pair within a block, including missed detections. Brier includes every tail with a candidate, with an unavailable true link mapped to stop. The corrected magnitude model expects 1,039 and 7,538 joins against 1,131 and 4,261 feasible true links. The second movie still shows substantial overprediction. At 64 frames the corrected magnitude model reaches 5.97% and 13.36%, versus 5.98% and 13.57% with degree correction alone. The two deterministic logistic references reproduce 15.70% and 21.52%. The earlier neural tracker that can revise adjacent links reaches 31.60% on the second movie under its original timing protocol. The timed greedy control uses the same refitted edge utilities as global draws, with a separately tuned readout. It is distinct from the previous mouse IQ network.
+
+[Results, bootstrap intervals and timings](results/long_bridge/set_study.json) · [Weights](results/long_bridge/set_weights.json) · [Joint law](src/sbulm/utility_cover.py) · [IQ likelihood](src/sbulm/echo_law.py) · [ULTRA-SR](src/sbulm/magnitude_cover.py) · [Runner](src/sbulm/set_study.py)
+
+Use the CPU environment below with g++, FFmpeg, h5py and hdf5plugin. Extract both [ULTRA-SR Synthetic Data v1.0.0 archives, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) under ../ultra-sr. Reuse [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare). Timed draw counts and scores depend on hardware.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_utility_cover.py
+python -m sbulm.set_study ../mouse-cache ../ultra-sr
+```
+
+
 ## Do dependencies between successive links carry identity information?
 
 **Yes, in a controlled test with identical link frequencies.** Reassembling the same links into different tracks increases the two-step Brier score from 0.2277 to 0.2311, even though the reassembled sample contains slightly more distinct solutions. All eight mouse backgrounds show this effect. Independent identities come from injected bubbles. The last experiment uses the measured complex field alone and tests acoustic prediction.
