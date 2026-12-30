@@ -8,6 +8,32 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Learning a distribution over complete tracks without projection
+
+**A network that directly weights complete covers reduces long-range repeat variance by 33.1% and error by 22.0% relative to uniform weights. The previous projection remains more accurate.** We compare all three methods on exactly the same draws in this run.
+
+![Long-range squared error per detection, repeat variance and median CPU time on native IQ.](results/long_bridge/cover_law.png)
+
+| Law on 112 covers | Long-pair error | Repeat variance | Error of six-run average | CPU (ms) |
+|---|---:|---:|---:|---:|
+| Uniform | .026625 | .024013 | .006614 | 24.34 |
+| Projected neural estimates | .017825 | .015233 | .005131 | 28.73 |
+| Direct neural weights | .020775 | .016061 | .007391 | 27.67 |
+
+**Distribution.** Every support point is a complete feasible path cover from the existing chain. Center its vector of pair indicators across draws. Compute four features by taking inner products with the two Gibbs controls below, separately for short and long lags. Four successive networks use these features, the current logit and a weighted sum of similarities between covers. Each has one hidden layer of 16 units. A softmax over covers defines the law. Relabelling the draws permutes the weights. Pair marginals follow by expectation, without fitting any weights at inference. The law cannot create a path outside the sampled support.
+
+**Objective.** On eight mouse 10 tiles with ten repeat chains per tile, minimize the mean squared distance of each long-pair prediction to its repeat average plus twice the squared distance of that average to the two-chain reference. Normalize both losses by the mean single-cover squared error on variable coordinates. Add .001 times the mean squared deviation of 112 times each weight from one. Train with AdamW for 240 updates. The reference term discourages a low-variance biased solution.
+
+**Transfer.** On mice 11 and 12 (Rauby et al., ULMShare, Open-H-RF, CC BY 4.0), reuse the 48-frame protocol below with 14,336 proposals and six repeats per tile. The code checks all 96 mixture identities and probability constraints. The median inverse sum of squared weights is 86.8. Direct weighting improves over uniform on 15/16 tiles, and over projection on 5/16. Its error falls from .03263 to .02148 on mouse 12 and from .02062 to .02008 on mouse 11. Error of the repeat average equals mean error minus 5/6 of sample variance. Its increase relative to uniform flags a possible systematic error. References are finite chains without labelled identities. Times include sampling and estimation. We retrained the upstream models and recomputed the baselines, so values differ slightly from the archived run below.
+
+[Weights, training history, times and tile scores](results/long_bridge/cover_law.json). Reuse g++ and the three mouse caches below.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_cover_law.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m sbulm.cover_law ../mouse-cache
+```
+
 ## Can all identity probabilities come from one distribution over tracks?
 
 **A shared distribution over sampled path covers removes every observed probability violation.** For pairs at least eight frames apart it reduces squared error by 13.3% and repeat variance by 16.3% versus a longer raw chain, at 5.5% higher median CPU cost. It wins on 13 of 16 tiles. The signed network remains more accurate but can assign impossible probabilities.
