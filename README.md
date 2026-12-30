@@ -8,6 +8,88 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## What carries over to long tracks and measured IQ?
+
+**Learning to reconnect fragments improves end-to-end identity F1 at 32 frames in all eight temporal blocks of two ULTRA-SR simulations.** A fully learned model performs better in one movie and fragments most tracks in the other. On measured ULMShare IQ, a small average prediction gain disappears near bright peaks.
+
+### 1. A conditional Schrödinger bridge with Brownian regularization
+
+![Midpoint coverage and joint path log loss on the two ULTRA-SR movies](results/long_bridge/entropy_bridge.png)
+
+We reuse the masked four-step experiment below. The original candidate graph supplies 3,780 / 19,115 correct pairs with labelled interior positions at 2.84 / 7.24 MHz. Only the development clips train the models (126 / 2,296 paths). Ten-millisecond demos are subsampled by two. Results condition on correctly paired endpoints. They do not measure association accuracy.
+
+**Construction.** For each proposed pair let the reference be Brownian motion with diffusion standard deviation 0.48 in half-wavelength units per square root frame. Its three interior residuals after subtracting the line through the random endpoints are independent of the endpoint pair. Per coordinate their covariance is $P=0.48^2 G$ with $G_{ij}=\min(i,j)-ij/4$. Tilt the reference by the ratio of a learned Gaussian mixture density on those residuals to their Brownian density. The network sees the masked inputs, never the central image. The density ratio integrates to one conditional on every endpoint pair.
+
+Minimize relative entropy to this *observation-dependent* reference subject to Gaussian endpoint laws with standard deviation 0.15. The chain rule preserves the tilted fluctuations and reduces the endpoint problem to the earlier Gaussian Schrödinger coupling. A single route index controls the three knot offsets and their dispersion. The path between knots retains Brownian fluctuations. This finite-dimensional change preserves absolute continuity. The implementation samples at arbitrary sub-frame times and includes endpoint covariance in the likelihood.
+
+**Training.** Add to the six-dimensional negative log likelihood the KL divergence from the joint route and fluctuation law to independent uniform routes and Brownian residuals. This upper bounds the marginal fluctuation KL. For route weights $w_k$, offsets $m_k$ and variance ratios $v_k=s_k^2/0.48^2$, the penalty for $M$ routes is
+
+$$
+\sum_k w_k\left[\log(Mw_k)+\tfrac12\mathrm{tr}(m_k^\top P^{-1}m_k)+3(v_k-1-\log v_k)\right].
+$$
+
+| Interior law | Path log loss in nats ↓ | Coverage of nominal 90% disks |
+|---|---:|---:|
+| Brownian with uncertain endpoints | 5.07 / 6.84 | 83.0 / 85.6% |
+| Three routes, no penalty | 20.80 / 6.77 | 58.6 / 63.2% |
+| One route, penalty weight 1 | 5.66 / 7.08 | 73.8 / 80.4% |
+| Three routes, penalty weight 1 | **4.45 / 3.28** | **78.7 / 87.3%** |
+
+The regularized mixture beats its unregularized counterpart on log loss for all three initializations. The table uses seed 9514. Mean absolute coverage error across nine levels falls from 17.7 to 4.4 points and from 17.7 to 13.3 points. Only 0.08% / 0% of regularized pairs pass the previous projected two-peak test. Better density scores are consistent with a mixture of overlapping scales. Evidence for recovery of separate physical routes is weak. The earlier post-hoc Brownian blend below used fixed endpoints and remains a useful benchmark.
+
+### 2. Learning trajectories, missed detections and termination
+
+![End-to-end identity F1 across frame separations and calibration of missed detections](results/long_bridge/long_returns.png)
+
+Keep the original peak detector. Split each 500-frame challenge simulation into 128, 128, 128 and 116 frames. Within each block a neural model scores links to up to four neighbours per lag, one to four frames ahead. A birth potential and five terminal scores represent track starts and zero to four further frames of undetected presence. A link across a gap implies missed detections inside it. A window boundary censors the track. A track start need not coincide with physical entry. The model cannot bridge more than three consecutive misses by one link.
+
+Train on both interleaved demo sequences by conditional row and column likelihood, with a categorical loss on terminal lifetimes. Integrating terminal states gives a weighted partial matching. Maximum-weight assignment gives the most likely cover after that integration. Thirty iterations of approximate belief propagation estimate edge probabilities. A separate Gibbs routine can sample covers and terminal lifetimes. The table scores the assignment, including every proposed endpoint link and every reference pair with the same ID present at both times. Blocks share no links.
+
+**Strong control.** Keep the demo-tuned constant-velocity filter's adjacent decisions fixed. At free endpoints use a logistic classifier trained on the demos to score reconnections across one to three missing detections from velocity agreement, gap length and amplitudes. Solve the remaining assignment with exclusion. This control was added after seeing the joint model's poor transfer.
+
+| Method | F1 at 32 frames | F1 at 64 frames |
+|---|---:|---:|
+| Velocity filter | 11.51 / 17.35% | 3.39 / 9.77% |
+| Filter + learned reconnection | **15.70** / 21.52% | **5.82** / 13.42% |
+| Neural links, adjacent only | 0.58 / 21.97% | 0.14 / 15.33% |
+| Neural links, gaps allowed | 0.59 / **31.61%** | 0.14 / **26.74%** |
+| Joint lifetime and link learning | 0.63 / 31.50% | 0.14 / 26.35% |
+
+At 32 frames the denominators contain 28,482 / 86,364 reference pairs. The gain from reconnection over the filter occurs in all four blocks per movie. The joint model has 90 / 17,615 correct endpoint links. Intermediate ID errors can occur even with correct endpoints. The JSON reports clean recall conditional on detected endpoints, individual block scores and the end-to-end metric under **all_f1**.
+
+Given a correct starting detection, we also ask whether the bubble is present but has remained undetected through steps 1, 2 and 3. A monotone logistic recalibration fitted on the same demos reduces pooled Brier score from .314 / .168 to .143 / .116. Demo event frequencies by horizon still do better at .134 / .067. Correcting the missed-state probabilities does not change the assignment.
+
+### 3. Self-supervised prediction of measured complex IQ
+
+![Global and local masked IQ error with per-movie changes relative to the background model](results/long_bridge/masked_iq.png)
+
+On nine ULMShare movies (eight mice), fit clutter modes, depth scales, covariance and the local point response on frames 1–48. In each nonoverlapping ten-frame clip, hide frame five before any feature or site selection. Fit corrections on frames 49–68 and freeze them for frames 69–88. Score two held-out frames per acquisition, 64 tiles per frame and the inner 15 × 15 pixels of each tile. This gives 28,800 complex targets per movie. No simulated bubbles are added. Acquisition 15b has JSON key 25.
+
+Compare the dynamic Gaussian background with complex regression on temporal residuals, a phase-equivariant neural predictor and a frozen reconstruction from the earlier residual IQ bridge trained with injections. The regression also uses moving averages and phase extrapolation along nine velocities. The neural model predicts a proper complex Gaussian by minimizing log loss. The combined regression adds the frozen bridge residual with a complex coefficient fitted solely on the early masks. These experiments test acoustic prediction separately from the ULTRA-SR bridge. The data provide no native identity labels for this test.
+
+| Movie-mean normalized squared error ↓ | All pixels | Near paired peaks |
+|---|---:|---:|
+| Temporal interpolation | .09577 | .02204 |
+| Dynamic background | .08025 | **.02185** |
+| Frozen bridge | .08308 | .02324 |
+| Neural predictor | .08048 | .02555 |
+| Linear residual correction | .07812 | .02307 |
+| Correction with bridge | **.07807** | .02283 |
+
+The peak mask requires a local magnitude maximum above four within two pixels in both neighbouring frames. It is an acoustic proxy. Averaging the two acquisitions of mouse 15 first and resampling eight animals 10,000 times gives a combined-minus-background difference of −.00246 [−.00665, +.00032]. Near peaks it rises to +.00110 [+.00003, +.00223]. The incremental global effect of adding the bridge is −.000065 [−.000282, +.000145]. The evidence does not establish a benefit for bubble identities. Independent phase rotations of the visible frames raise neural NMSE to 1.376, a destructive control that also breaks tissue coherence.
+
+### Reproduction
+
+[Full metrics and controls](results/long_bridge/bridge_transfer.json) · [Continuous sampler](src/sbulm/entropy_bridge.py) · [Sequence model](src/sbulm/long_returns.py) · [Complex IQ prediction](src/sbulm/masked_iq.py)
+
+Use the CPU dependencies below with FFmpeg, g++, h5py and hdf5plugin. Extract both archives from [ULTRA-SR Synthetic Data v1.0.0, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) under ../ultra-sr. The runner reuses earlier benchmark files and caches [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare) outside the repository. Both ULTRA-SR simulations have informed model development. Frequencies identify different movies, so differences cannot be attributed to frequency alone.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests
+python -m sbulm.bridge_transfer ../ultra-sr ../mouse-cache
+```
+
 ## Can masked images tell us which extra detections to keep?
 
 **Weak peaks help in one of the two ULTRA-SR simulations.** On the 2.84 MHz movie, admitting weak peaks raises four-step link F1 from 33.52% to 37.68% with the same mixture classifier and threshold. Allowing extrapolated endpoints as well lowers it to 36.94%. On the 7.24 MHz movie, masked-frame tuning suppresses every extra link. A separately tuned classifier restricted to the original detector reaches 37.40% there.
