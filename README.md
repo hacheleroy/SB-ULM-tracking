@@ -8,6 +8,35 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can learned controls pay for themselves within 150 ms?
+
+**At the same CPU deadline, learned controls reduce repeat variance by 45.4% and long-range error by 25.0% relative to unadjusted transport with online averaging.** Both this comparison and the same-path comparison favor the controls on all 16 tiles. A fast deterministic baseline wins on nine tiles.
+
+![Reference error, variance and estimated squared bias under a common time limit](results/long_bridge/budget_control.png)
+
+| Readout | Last usable CPU (ms) | MSE | Variance | Estimated squared bias |
+|---|---:|---:|---:|---:|
+| Matching BP + path products | 2.05 | .004103 | .000000 | .003569 |
+| Raw, full budget | 144.40 | .004370 | .002233 | .001603 |
+| Paired, same paths as Control | 143.52 | .004697 | .002500 | .001664 |
+| Control | 143.52 | .003279 | .001220 | .001526 |
+
+**Joint fit.** Separate link and pair embeddings feed a shared hidden layer and three outputs for initial transport, block redraw and two signed Gibbs control coefficients. On eight mouse 10 tiles, combine the two coherent teacher losses below with .12 times the ratio of adjusted to raw repeat variance. Refresh eight groups of 48 draws after four correction sweeps every 120 training steps. Gradients flow through the shared network, with the simulated states held fixed. The controls compare sampled path indicators with conditional endpoint and internal-link updates. Their expected adjustment vanishes at stationarity. Finite chains can retain bias.
+
+**Cost.** On mice 11 and 12 (Rauby et al., [ULMShare](https://doi.org/10.1038/s41597-026-08523-2), Open-H-RF, CC BY 4.0), run eight repeats per tile with 112 covers. Alternate run order. Average from sweep four onward, using the latest state for shorter runs. Charge setup, drawing, corrections and readout. Retain only outputs ready within 150 ms of single-thread process CPU. The measurement harness discards the next late readout. Graph construction, compilation, training and reference generation are outside the clock. Equal deadlines allow different completed workloads. Paired and Control share exactly the same run and averaging window. The paired variance reduction is 51.2%. Machine speed affects the number of sweeps.
+
+**Limits.** Use the two 524,288-step reference chains and lag ≥8 error decomposition below. Signed controls give 4,559 of 1,112,872 estimates outside [0,1], retained in the score. The draws are feasible. The corrected estimates need not describe a single coherent distribution. Scores quantify agreement with the model on two unlabelled mice.
+
+**Deterministic control.** Adapt [Williams and Lau](https://doi.org/10.1109/TAES.2014.120568) to the same bipartite graph and learned edge weights. After 50 belief propagation iterations, approximate long-range connectivity by summing path products of link marginals via the off-diagonal entries of (I − P)⁻¹. This extension ignores link dependence and supplies no complete draws. Excluding tile 79 of mouse 12 as a post hoc sensitivity check reverses the mean ordering (.002866 BP vs .003294 Control). The overall ranking is fragile.
+
+[Joint weights, loss trace, times, out-of-range counts and tile scores](results/long_bridge/budget_control.json). Reuse g++ and the three mouse caches.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_budget_control.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m sbulm.budget_control ../mouse-cache
+```
+
 ## How fast does joint transport lose its initial bias?
 
 **Sixteen correction sweeps reduce estimated squared bias by 79% and mean squared error by 24.6%.** Eight sweeps already reach .00828 error in 86 ms. Doubling the sweeps costs another 62 ms for a further 4.9% reduction. At short budgets the earlier frozen network remains competitive.
