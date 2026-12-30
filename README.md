@@ -8,6 +8,74 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a bridge infer motion, presence and changing phase coherence together?
+
+**A changing phase state improves identity recovery over a fixed state. A direct IQ network trained on the same scenes still matches the bridge.** The bridge also generates joint samples of first returns, exit times, spatial paths and phase histories. Its largest remaining calibration error concerns sources that never return during the clip.
+
+![First-return accuracy, coherence loss and recovery, and presence calibration](results/long_bridge/latent_coherence.png)
+
+A and B average both movies equally. Dashed steps in B are the injected coherence states. C shows predicted versus observed presence among non-returning sources, before (dotted) and after (solid) a separate duration calibration. The diagonal marks ideal calibration.
+
+### Conditional generative model
+
+Start from the event lists in the variable-gap experiment below. Every source was last seen at frame zero. A source contributes through the first return, or until exit or the end of frame six if no return occurs. Let $D$ count these frames. We make no prediction about presence after a return. A source without a return can now disappear at any step, including immediately. During activity, the latent state $C_h$ indicates whether the phase follows an empirical trajectory relative to frame zero or is independent uniform noise.
+
+For source $i$ and return option $j$, let $k$ index a candidate motion path and $q_{ijkh}$ denote its phase-referenced IQ probe. The unnormalized conditional weight for $D>0$ is
+
+$$
+w_{ij}(k,D,c)=\frac{p_j(D)}{K}\,\pi_i(c_1)
+\prod_{h=2}^{D} T_{c_{h-1},c_h}
+\exp\left(\sum_{h=1}^D f_\theta(q_{ijkh},c_h)\right).
+$$
+
+A neural network estimates the initial law from four prefix phasors. We learn the transition matrix, exit hazard and local IQ scores. Linked paths stop at the candidate time. Unlinked paths have a truncated geometric duration conditional on initial survival. Immediate exit has unit acoustic weight. The spatial prior sets initial odds. We integrate over discrete states with a forward recursion and over paths with nine nodes (the mean path and eight antithetic Gaussian draws). A subset recursion normalizes the exclusive assignment law using temperature-scaled log edge weights. We sample the cover, path and duration, then sample the phase chain backwards. This is a conditional model of latent trajectories given IQ. The image probes overlap and we do not claim a normalized likelihood for the RF field. Integration is exact for the finite state and path bank. Continuous path integration remains approximate.
+
+### Eight sources on shared ULMShare backgrounds
+
+Mouse 10 provided training backgrounds and phase snippets. We simulated 19,200 scenes with three to five sources. Direct networks use the same scenes and assignment objective. The bridge additionally receives simulated duration and phase supervision. The stronger direct control pools IQ statistics over the same nine paths. We fitted scalar temperatures on 512 separate scenes. Test results are for **mouse 11 / mouse 12**, 512 scenes each. All movies appeared in earlier project analyses. The controlled labels are injected. Neither the source count nor the candidate list is inferred.
+
+In switching scenes, the phase regime flips with probability 0.10 after the prefix and 0.18 at each subsequent step. The learned per-frame probabilities of loss and recovery are .192 and .169. The fitted exit hazard is .214 against .20 simulated. True positions come from continuous bridges outside the integration bank. Weak signals, bright returns and unmatched events share a single measured IQ background.
+
+| Switching scenes | Correct identity among returns ↑ | Joint assignment NLL per source ↓ | Selected-label ECE ↓ |
+|---|---:|---:|---:|
+| Frozen envelope | 18.5 / 19.6% | 1.766 / 1.756 | 0.019 / 0.025 |
+| Frozen direct IQ | 29.8 / 28.1% | 1.642 / 1.678 | 0.025 / 0.044 |
+| Fixed phase state | 28.8 / 27.6% | 1.649 / 1.706 | 0.026 / 0.048 |
+| Independent states after frame one | 30.8 / 29.2% | 1.621 / 1.662 | 0.020 / 0.037 |
+| Retrained direct IQ | 31.5 / 29.8% | 1.609 / 1.644 | 0.017 / 0.036 |
+| Retrained direct IQ with pooled probes | 32.0 / 29.8% | 1.605 / 1.641 | 0.024 / 0.043 |
+| Joint bridge | 32.5 / 29.6% | 1.611 / 1.657 | 0.010 / 0.040 |
+
+The bridge gained 3.6 [2.4, 4.9] and 2.0 [0.8, 3.3] percentage points over freezing the learned state at its initial value. Relative to the direct IQ model with pooled probes the differences were +0.5 [−0.7, 1.7] and −0.2 [−1.3, 1.0] points. Intervals use 2,000 paired scene bootstrap draws conditional on the two movies. Joint log loss favored pooled IQ on both. The bridge falsely linked 59.1 / 62.8% of non-returning sources under the default decision maximizing correct source labels. None of the 1,024 switching scenes was fully resolved. ECE uses ten equal-count bins.
+
+**Dynamics and stress tests.** Among active frames, coherence Brier scores were .183 / .187 versus .200 / .204 when the phase was redrawn independently after frame one. After a forced loss between frames two and three, inferred mean coherence still reached .33 / .35 at frame six. After recovery it reached only .52 / .53. On the previous benchmark with immediate loss after frame zero, identity recovery was 12.9 / 14.4% versus 19.3 / 20.3% for the frozen envelope model. On the original mixed benchmark the frozen direct IQ model also led 34.4 / 33.2% to 32.8 / 31.7%.
+
+**Presence.** Conditional on no return, the Brier score over six frames was .169 / .194. A post hoc diagnostic fitted a geometric blend of posterior and empirical duration probabilities on 1,024 extra mouse-10 simulations. It preserved total return odds, with posterior exponent .716. Brier improved to .162 / .176, versus .168 / .166 for the fitted prior alone. ECE fell from .083 / .141 to .058 / .098. The default sampler retains the unadjusted law. Conditional presence remains unreliable under transfer.
+
+**Spatial check.** Given the correct link, interior position RMSE in pixels was .669 / .668 for linear interpolation, .668 / .667 with nine nodes and .663 / .662 with 65 nodes. With identity uncertainty, the nine-node posterior mean conditional on activity had RMSE 1.665 / 1.701 over all active frames. On native isolated envelope tracklets, 231 / 620 masked interior coordinates gave .799 / .631 pixels for interpolation and .798 / .632 for 65 nodes. The nine-node open decision reproduced 99 / 119 and 226 / 275 envelope links. The windows overlap and the reference positions derive from the same echoes. These data provide no independent validation of physical exit or identity.
+
+[Model and sampler](src/sbulm/latent_coherence.py) · [Weights, diagnostics and intervals](results/long_bridge/latent_coherence.json)
+
+Use the three IQ caches described below. Keep the previous adaptive phase weights in place for the frozen controls.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.latent_coherence ../mouse-cache
+python -m unittest discover -s tests -p test_latent_coherence.py
+```
+
+```python
+from pathlib import Path
+import numpy as np
+from sbulm.latent_coherence import measured, phase_pool, simulate, posterior
+
+rng = np.random.default_rng(9987)
+movie = measured(Path("../mouse-cache"), 11)
+obs, truth = simulate(movie, phase_pool(movie), 32, 8, "switch", rng)
+marginals, generate = posterior(obs, adjusted=False)
+assignment, duration, coherence, position = generate(rng)
+```
+
 ## Which phase measurements help when several bubbles disappear?
 
 **Learning how much to trust phase helped recover more returns than using the envelope alone.** With eight sources, the gain was 14.1 and 12.1 percentage points on two ULMShare backgrounds. The true identities and missed detections were simulated. Abrupt loss of coherence still hurt, and none of the 1,024 mixed eight-source scenes was recovered in full by the updated gate.
