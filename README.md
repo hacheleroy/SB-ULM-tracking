@@ -8,6 +8,60 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## When should the bridge trust the shared IQ field?
+
+**A weight learned separately for each scene improves association Brier scores over a 50:50 mixture on both ULMShare movies.** A model using only the effective sample size (ESS) of the field weights performs almost as well as a model with 18 inputs. Neither model solves calibration on every movie.
+
+![Learned ESS response, paired Brier differences across four injection tests and identity recovery at a common false-link rate](results/long_bridge/scene_gate.png)
+
+A shows the one-input model. B compares the 18-input model to a fixed 50:50 mixture. Negative changes favor adaptation. Bars are 95% paired scene bootstrap intervals. C uses the fresh chronological test. Results throughout give mouse 11 / mouse 12. The two movies supply measured IQ backgrounds. Injected identities, eight known anchors and supplied detection lists limit the scope of this test.
+
+### A single weight for an entire set of trajectories
+
+Keep both distributions from the previous experiment fixed. Given observed data $Y$, draw a complete configuration from the recalibrated local law $q_0$ or the field-corrected law $q_1$. The latter uses 1,024 importance draws. We use
+
+$$
+q(s\mid Y,\mathcal B) = (1-w)q_0(s\mid Y) + w\widehat q_1(s\mid Y,\mathcal B),
+\qquad w=\sigma(\theta^T f(Y,\mathcal B)).
+$$
+
+Here $\mathcal B$ is the random proposal bank. The same coefficient applies to every source and preserves exclusive assignments. If the sampler selects the local law, it draws an independent configuration because the gate depends on the bank. For the other branch it resamples a whole configuration with its associated motion innovations.
+
+We optimize the source-averaged Brier score over ten labels. Write $p$ for the local marginals, $d$ for the difference between field and local marginals and $z$ for the injected one-hot labels. The loss is $C-2Bw+Aw^2$, where $A$ averages squared norms of $d$ over sources and $B$ averages inner products of $d$ with $z-p$. The best constant clips the ratio of summed $B$ to summed $A$ to the unit interval. The optimum on mouse 10 is 0.377.
+
+We train on 2,048 new mouse-10 scenes in eight equal blocks. Four use chronological preprocessing, two use the earlier whole-movie protocol and two perturb the rendering phase gradient and the assumed noise level. Leave-one-block-out validation selects the ridge penalty for logistic weights. Blocks share donors. All standardization and fitting use mouse 10. The full model uses local ambiguity, coherence, relative power, overlap and alignment of point responses, weight concentration and disagreement between experts. The one-input control learns from the log ESS fraction, where normalized importance weights $v_k$ give $\mathrm{ESS}=1/\sum_k v_k^2$. Its field weight crosses one half at about 22 effective draws out of 1,024. This is a fitted operating scale, not a universal cutoff.
+
+### Fresh chronological test
+
+Each mouse supplies 512 new simulations. The first 48 frames estimate filtering, response and noise statistics. The last 48 supply backgrounds, phase snippets and the separate rendering response. Earlier experiments already used these movies. No target identities train either gate. We report the proportion of true returns recovered at two retrospective rates of linking a non-return. These operating points require labels. ECE compares selected-label confidence with correctness at the default exclusive decision in ten equal-count bins.
+
+| Model | Brier ↓ | Correct at 10% false links ↑ | Correct at 40% ↑ | ECE ↓ |
+|---|---:|---:|---:|---:|
+| Recalibrated local | .8095 / .8675 | 11.3 / 7.1% | 25.9 / 18.5% | 2.26 / 8.60% |
+| Full field correction | .8021 / .8713 | 13.1 / 7.8% | 28.7 / 22.2% | 5.26 / 10.37% |
+| Fixed 50:50 | .7968 / .8580 | 12.4 / 7.4% | 28.0 / 20.5% | 2.47 / 8.00% |
+| Constant fitted on mouse 10 | .7983 / .8582 | 12.1 / 8.0% | 26.7 / 20.0% | 2.39 / 8.16% |
+| ESS only | .7890 / .8454 | 13.7 / 9.0% | 29.5 / 21.9% | 3.19 / 7.27% |
+| All 18 inputs | .7889 / .8454 | 13.8 / 9.1% | 29.5 / 21.9% | 3.45 / 7.36% |
+
+The adaptive Brier change versus 50:50 is −.0079 [−.0107, −.0053] / −.0127 [−.0159, −.0094]. Versus ESS alone it is −.00013 [−.00038, +.00012] / −.00004 [−.00026, +.00018]. Removing all bank diagnostics gives .7949 / .8575. ECE worsens on mouse 11 relative to 50:50. Brier reflects both discrimination and calibration.
+
+### Does the coefficient match the scene?
+
+- **Permutation control.** The mean field weight is .904 / .886. Uniformly reassigning these weights to scenes gives expected Brier .8008 / .8690. We compute this exactly from the first two moments of the weights. Even the best constant selected retrospectively with test labels gives .7964 / .8579.
+- **New random draws.** For the first 192 scenes per mouse we apply the ESS weight from the first bank to an independent bank of 4,096 draws. Brier changes by −.0097 [−.0145, −.0052] / −.0156 [−.0229, −.0078] versus 50:50 on that bank. Recomputing the weight on the larger bank gives changes of −.0101 / −.0208. The gain persists when the gate and the corrected distribution use different draws. ESS reflects both sampler concentration and features of the scene. Its success alone cannot establish that the acoustic model is correct.
+- **Previous tests.** On the earlier chronological split and repeat, the 18-input model lowers Brier on both movies. On the whole-movie replay the change is −.0026 [−.0057, +.0001] / −.0117 [−.0163, −.0073]. Intervals condition on the movies, donors and generated banks. We resample scenes 2,000 times for comparisons and 3,000 times for the independent-bank check. Native identities and generalization to new acquisitions remain open.
+
+[Gate and generative sampler](src/sbulm/scene_gate.py) · [Coefficients, scores, calibration bins and intervals](results/long_bridge/scene_gate.json) · [Numerical tests](tests/test_scene_gate.py)
+
+Use the same IQ caches, frozen hybrid coefficients, PyTorch and C++17 compiler as below. The function `sample` returns the scene weight, source marginals, exclusive options and continuous paths. Select `method="ess"` for the one-input model.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.scene_gate ../mouse-cache
+python -m unittest discover -s tests -p test_scene_gate.py
+```
+
 ## Can a local bridge use the full complex field?
 
 **The hybrid recovers more identities on two chronological injection tests. It can also be overconfident.** A 50:50 mixture of the calibrated local distribution and the field-corrected distribution lowers the association Brier score on both mice in these tests. The improvement does not consistently transfer to the earlier benchmark. All identity labels here come from simulations superimposed on measured ULMShare IQ.
