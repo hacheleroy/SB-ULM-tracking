@@ -8,6 +8,63 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Does a larger effective sample size improve tracking?
+
+**The learned sampler reduces Monte Carlo variance across three new ULMShare mice. Association accuracy does not consistently improve.** On mouse 14 the sampler raises effective sample size (ESS) by 15.5% and worsens Brier score by 0.00332 (paired 95% interval 0.00082 to 0.00583).
+
+![ESS, association Brier relative to the original half mixture, and held-out complex frame prediction](results/long_bridge/proposal_risk.png)
+
+### How much weight should the field receive?
+
+Condition on observed IQ and geometry. Let $p$ denote exact local marginals, $t$ the true conditional label probabilities and $Q$ the random self-normalized field estimate. Write $d=E[Q]-p$ and $V=E\|Q-E[Q]\|^2$, averaging squared norms over sources. Choose a single weight before drawing the bank, with sampling independent of labels conditional on observations. Expanding the squared loss gives the excess Brier risk of $p+w(Q-p)$ over $p$ and its minimizer when the denominator is positive.
+
+$$
+R(w)-R(0)=w^2(\|d\|^2+V)-2w\langle t-p,d\rangle,\qquad
+w_* = \mathrm{clip}_{[0,1]}\frac{\langle t-p,d\rangle}{\|d\|^2+V}.
+$$
+
+If $E[Q]=t$, the numerator reduces to the squared displacement. Model error and finite-sample bias can change its sign. For a gate computed on the same bank, condition on that bank too and use $d=Q-p$ and $V=0$. The unknown $t$ still matters. For example, sample 16 Bernoulli events at probability 0.5 with weights 3 for success and 1 for failure. With local probability 0.5, exact enumeration gives identical ESS distributions (mean 12.88) and optimal pre-draw weights 0, 0.536 and 0.894 for true probabilities 0.35, 0.65 and 0.75.
+
+### Learning and correcting the proposal
+
+The frozen field target is proportional to $q_0\exp(L)$, where $q_0$ is the local joint law and $L$ the existing field correction. A shared 68–32–16–1 network scores 15 options per source from IQ and geometry. Sum bounded score increments to obtain $S$. Subset recursion gives the exact partition ratio $Z=E_{q_0}\exp(S)$ under assignment exclusivity. Train $q_\theta=q_0\exp(S)/Z$ on 2,048 mouse 10 scenes using field scores without identity labels. Minimize an empirical log second moment $\log Z+\log E_{q_0}\exp(2L-S)$ up to a constant, plus 0.025 times mean squared increments. Every fifth scene selects the epoch (11 of 16).
+
+For 1,024 field evaluations, draw 256 configurations from the original proposal and 768 from the learned one. Keep the conditional motion law fixed. Multiply the field weights by $q_0/(0.25q_0+0.75q_\theta)$, bounded by four. Self-normalization retains finite-sample bias. This compares equal draw counts. The previous ESS gate stays frozen and reads each sampler's own corrected weights.
+
+| Acquisition 1 | Mouse 13 | Mouse 14 | Mouse 15 |
+|---|---:|---:|---:|
+| Local Brier | .82548 | .80003 | .91837 |
+| Original proposals, 50:50 | .81422 | .78659 | .94603 |
+| Original proposals, ESS gate | .80837 | .78171 | .91647 |
+| Learned proposals, ESS gate | .80999 | .78502 | .91610 |
+| Mean ESS, original → learned | 148 → 171 | 265 → 306 | 180 → 182 |
+| Effective assignments, original → learned | 144 → 166 | 253 → 289 | 175 → 177 |
+| Native IQ error, interpolation | .22113 | .31051 | .00108 |
+| Native IQ error, learned proposal and field | .25208 | .31441 | .03330 |
+
+**Injected identities.** Each test uses 256 scenes with eight supplied anchors and candidate detections on measured backgrounds. Fit clutter modes, depth scales, PSF and spectrum on frames 1–48 and use frames 49–96 for injections. Figure B compares each gated fit to the original 50:50 mixture. Intervals use 2,000 paired scene bootstraps conditional on each movie. On mouse 14 changing only the draws with original gate values worsens Brier by 0.00290. The learned proposal reduces sampling variance in independent blocks of 32, 128 and 512 draws on all three movies. Effective assignment counts use inverse Simpson concentration after summing weights over durations and motion. The unweighted distinct counts fall slightly.
+
+**Measured IQ only.** Hide frame five of each ten-frame clip before site selection, with four clips per tile and 64 tiles per movie. Use eight proxy peaks on each side, zero initial velocities and an interpolated placeholder for local features. Exclude the hidden frame from field scoring. Average conditional complex predictions over 512 weighted draws, including a static offset estimated on the five subsequent frames. Figure C reports total squared prediction error divided by target energy on the central 15 by 15 pixels. Interpolation beats both field predictors on every movie. These measurements provide no native identity labels.
+
+### A second acquisition tests the background correction
+
+![Power shift after filtering, change in Brier and change in identity recovery at matched false-link rates](results/long_bridge/iq_centering.png)
+
+The residual IQ power ratio between halves reached 363 on mouse 15. We therefore tried subtracting the observed six-frame pixel mean before local scoring, including the injected signal. The field likelihood already removes a constant. With the original proposal and gate, Brier fell from .9165 to .8319. We repeated this procedure on acquisition 2 of the same mouse (shaded, 256 new scenes, power ratio 119). Brier fell from .8996 to .8142. The centered local model alone scored .8256 and .8243 respectively.
+
+At 10% false links among sources without returns, correct identity recovery among returning sources rose from 4.18% to 9.11% and from 4.74% to 12.07%. The paired gains were 4.93 [2.61, 6.99] and 7.33 [4.39, 9.77] percentage points. Thresholds are interpolated retrospectively within each resample. Mouse 14 lost 2.91 points. These exploratory results motivate testing a background-dependent correction on new animals. The second movie shares the same animal.
+
+[Code](src/sbulm/proposal_risk.py) · [Numerical results, learned parameters, risk and controls](results/long_bridge/proposal_risk.json) · [Tests](tests/test_proposal_risk.py)
+
+Use [ULMShare](https://doi.org/10.1038/s41597-026-08523-2) (Rauby et al., CC BY 4.0), via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare). The script beamforms the three angles closest to normal incidence using the first 96 frames. Use the CPU dependencies including PyTorch, h5py, hdf5plugin and g++ with the previous frozen hybrid and gate JSON files. Skip the first Python command when iq10.npy is cached. The experiment fetches byte ranges for the four new movies as needed.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.mouse_iq ../mouse-cache
+python -m sbulm.proposal_risk ../mouse-cache
+python -m unittest discover -s tests
+```
+
 ## When should the bridge trust the shared IQ field?
 
 **A weight learned separately for each scene improves association Brier scores over a 50:50 mixture on both ULMShare movies.** A model using only the effective sample size (ESS) of the field weights performs almost as well as a model with 18 inputs. Neither model solves calibration on every movie.
