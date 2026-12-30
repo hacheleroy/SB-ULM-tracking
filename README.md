@@ -8,6 +8,79 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a local bridge use the full complex field?
+
+**The hybrid recovers more identities on two chronological injection tests. It can also be overconfident.** A 50:50 mixture of the calibrated local distribution and the field-corrected distribution lowers the association Brier score on both mice in these tests. The improvement does not consistently transfer to the earlier benchmark. All identity labels here come from simulations superimposed on measured ULMShare IQ.
+
+![Changes from a recalibrated local bridge in identity recovery at a common false-link rate, association Brier score and calibration error](results/long_bridge/hybrid_bridge.png)
+
+Changes are relative to the recalibrated local model on the same scenes. Positive values favor the hybrid in A, negative values in B and C. A holds the false-link rate at 40% retrospectively. Bars in A and B give 95% paired bootstrap intervals over 2,000 resamples of scenes, conditional on the movies, donor pools and sampled banks. C measures selected-label expected calibration error (ECE) in ten equal-count bins. The known point spread function (PSF) is an oracle control.
+
+### A distribution over exclusive assignments and continuous paths
+
+We fit four coefficients on 384 eight-source injections on mouse 10 using the negative log probability of the entire assignment. The new logits combine geometry, the original local logit minus geometry, a return indicator and a delayed-exit indicator. A subset recursion normalizes the law over all assignments without reused detections. Given a non-return, the local phase model supplies the positive duration law conditional on delayed exit. Immediate exit is a separate option.
+
+We draw 1,024 independent covers per scene. Each linked trajectory is a Gaussian bridge with step scale 0.48 pixels, each unlinked path follows its estimated velocity until exit or censoring. We evaluate the complex field after summing all point responses and integrating the motion-dependent complex gains as in the continuous model below. Unclaimed detections remain independent bright arrivals. For each draw $s$, let $L(s)$ denote the log likelihood relative to a scene of bright arrivals alone and $W(s)$ the number of weak source-frames. The hybrid is a conditional distribution
+
+$$
+q_1(s\mid Y)\propto q_0(s\mid Y)\exp\{\beta L(s)+\gamma W(s)\},\qquad
+q_\lambda=(1-\lambda)q_0+\lambda q_1 .
+$$
+
+Here $q_0$ includes the local assignment law and continuous motion prior. Both factors see the same IQ. The tilt is a learned correction, so the product has no independent-evidence interpretation. We fit the coefficients and mixture fraction by minimizing the marginal Brier score on the same mouse-10 simulations. The fit gives $\beta=0.854$, $\gamma=0.147$ and $\lambda=1$. The positive duration term partly offsets the penalty for extra emissions. The 50:50 variant is an exploratory check prompted by transfer errors. It mixes two joint laws, preserving assignment constraints. Self-normalized importance sampling incurs finite-bank bias.
+
+### Replay on the original backgrounds
+
+All entries give mouse 11 / mouse 12. Each movie supplies 512 of the earlier switching scenes, with known anchor counts and candidate lists. Correct links are divided by true returns, false links by true non-returns. To compare decisions we sweep a common link penalty before exclusive assignment and interpolate at a given false-link rate. These rates require labels and do not define a deployable threshold.
+
+| Replay | Correct at 40% false links ↑ | Brier ↓ | ECE ↓ |
+|---|---:|---:|---:|
+| Original local | 26.7 / 24.5% | .8040 / .8227 | 1.03 / 4.01% |
+| Recalibrated local | 27.0 / 24.4% | .8032 / .8179 | 1.52 / 2.75% |
+| Direct likelihood multiplication | 27.0 / 24.4% | .8201 / .8754 | 9.33 / 15.06% |
+| Hybrid with fixed mouse-10 parameters | 27.8 / 24.6% | .8070 / .8634 | 5.04 / 11.89% |
+| Hybrid with exact injection PSF | 30.6 / 28.8% | .7957 / .8388 | 5.20 / 10.22% |
+| Half mixture with fixed parameters | 27.8 / 25.6% | .7957 / .8209 | 2.27 / 5.39% |
+
+The known PSF improves recovery relative to the recalibrated local law by 3.6 [2.0, 5.2] / 4.4 [2.9, 6.1] points. It still leaves substantial calibration error. With fixed parameters the median effective sample size is 169 / 85 out of 1,024. The tenth percentile on mouse 12 is only 9.
+
+### Adaptation without target identity labels
+
+Each movie supplies a calibration prefix of 48 frames. We fit the spatial clutter projection, depth normalization, median normalized response of tracked peaks and spatial noise spectrum on this prefix. We freeze the projection and normalization for the final 48 frames. Separately, we estimate a response for rendering and collect phase snippets from those final frames. Only the simulator uses these held-out templates and snippets. We inject 512 fresh scenes per movie. The inferred response moves closer to the rendering PSF on mouse 11 and farther away on mouse 12. On mouse 12 adapting the spectrum alone reduces Brier from .8898 to .8571, nearly matching joint adaptation. The preprocessing, donors and events differ from the replay. Only within-protocol comparisons isolate changes to inference.
+
+| Chronological test | Correct at 40% false links ↑ | Brier ↓ | ECE ↓ |
+|---|---:|---:|---:|
+| Recalibrated local | 25.4 / 19.2% | .8206 / .8622 | 2.30 / 7.24% |
+| Fixed hybrid | 28.4 / 22.8% | .8138 / .8898 | 5.18 / 13.74% |
+| Adapted, separate source likelihoods | 27.8 / 21.9% | .8101 / .8553 | 4.51 / 7.81% |
+| Adapted, shared field | 29.1 / 23.3% | .8032 / .8570 | 4.77 / 8.90% |
+| Adapted, half mixture | 29.0 / 22.0% | .8040 / .8512 | 2.26 / 6.95% |
+
+The shared field gains 3.7 [2.0, 5.4] / 4.2 [2.7, 5.6] points over the recalibrated local model. The isolated control adds single-source log likelihood ratios against the same bright background and has its own mouse-10 fit. With the shared field, median effective sample size rises to 205 / 340 after adaptation.
+
+### Repeat with fresh injections and proposal draws
+
+We keep the same movies and parameters, vary the simulation and sampling seeds, and add a stricter 10% false-link comparison. The isolated control now uses exactly the shared model's coefficients.
+
+| Repeat, 512 scenes per movie | Correct at 10% false links ↑ | Correct at 40% ↑ | Brier ↓ |
+|---|---:|---:|---:|
+| Recalibrated local | 10.9 / 6.4% | 26.1 / 17.6% | .8123 / .8658 |
+| Separate sources, same coefficients | 13.2 / 8.5% | 28.4 / 20.4% | .8218 / .8877 |
+| Shared field | 14.8 / 8.9% | 31.3 / 20.4% | .7918 / .8717 |
+| Half mixture | 13.3 / 7.9% | 30.3 / 19.5% | .7933 / .8570 |
+
+At 10% false links the shared model gains 3.9 [1.4, 5.7] / 2.5 [0.7, 4.2] points over recalibrated local inference. Its advantage over the isolated control remains uncertain at this rate. The half mixture lowers Brier by .0191 [.0157, .0223] / .0088 [.0046, .0125] relative to local inference. ECE changes from 2.84 / 8.44% to 1.91 / 8.51%. Two movies and reused donors limit generalization. Native bubble identities remain unvalidated.
+
+[Conditional sampler and experiments](src/sbulm/hybrid_bridge.py) · [Likelihood kernel](src/sbulm/hybrid_bridge.cpp) · [Fitted parameters, ablations, paired intervals and calibration bins](results/long_bridge/hybrid_bridge.json) · [Tests](tests/test_hybrid_bridge.py)
+
+Use the three IQ caches described below, PyTorch, g++ and the existing local weights. The function `sample` returns the eight exclusive options, continuous paths and effective sample size for each scene.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.hybrid_bridge ../mouse-cache
+python -m unittest discover -s tests -p test_hybrid_bridge.py
+```
+
 ## What limits the eight-source continuous bridge?
 
 **The previous local model recovers more identities at the same false-link rate.** Longer chains close part of the gap. A model of local energy accounts for most of the gain from conditioning the background. The learned proposals increase acceptance, with a small and uncertain reduction in marginal error at matched runtime.
