@@ -8,6 +8,48 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Learning when to continue a track
+
+**A learned continuation prior improves 160 ms identity prediction over the original model in both ULTRA-SR simulations.** The strong fixed +6 offset from the exploratory sweep below still wins at 2.84 MHz. At 7.24 MHz, the adaptive prior beats +6 on all ten temporal blocks. A single learned intercept captures most of the Brier score improvement there.
+
+![Identity prediction, observed continuation by probability decile and false continuations at equal sensitivity](results/long_bridge/persistence.png)
+
+### Full field, same detections
+
+| Continuation rule | Identity Brier at 160 ms ↓ | False continuations at 50% sensitivity ↓ | Adjacent link F1 ↑ |
+|---|---:|---:|---:|
+| Original | .754 / .527 | 12.1 / 16.8% | 49.1 / 70.2% |
+| Fixed +6 | .418 / .514 | 9.0 / 16.8% | 89.4 / 75.6% |
+| Learned scalar | .582 / .432 | 9.7 / 15.1% | 85.4 / 75.4% |
+| Adaptive | .559 / .428 | 11.6 / 14.2% | 67.9 / 74.5% |
+
+Values are **2.84 / 7.24 MHz**. We partitioned each 500-frame simulation into 50 non-overlapping ten-frame clips. Every peak in each clip's first two frames is a query at lags 1, 4 and 8. The 160 ms evaluation includes 8,553 / 74,567 queries with 3,285 / 26,719 same-ID targets. We sum squared probability errors over all destination peaks and a no-counterpart outcome, then average over queries. A spurious source must predict no counterpart. Adjacent F1 follows the matched-endpoint rule below across 450 within-clip transitions. The reset, skipped-frame links and clip boundaries differ from the earlier 499-transition benchmark.
+
+**Interpretation.** The prior models continuity of a detectable identity. A bubble can remain in the field while its detection disappears. For the continuation analysis we restrict to correctly localized sources and sum probabilities over all destinations. Of 2,739 / 13,452 sources without a detected counterpart at 160 ms, 2,071 / 5,479 still have a reference position. The adaptive model assigns mean continuation probabilities of .068 / .276 to those missed peaks and .013 / .184 to bubbles absent from the reference at that instant. The figure groups forecasts by decile. The right panel interpolates each ROC at the same sensitivity, a descriptive comparison with thresholds determined from the evaluation labels. At low frequency the adaptive prior is underconfident. Even among queries with a detected counterpart, its mean continuation probability is only .185.
+
+**Fit.** On each 20-frame development movie, use even and odd frames as two interleaved sequences at 50 Hz. Keep the existing detector and motion score. Add a potential to each non-stop edge. The scalar offsets learned separately are +1.64 / +2.84. The seven-parameter version uses an intercept, a missed-frame indicator, and five averaged endpoint features (contrast, brightness, crowding, strength of the best adjacent link and candidate count). Optimize regularized multihorizon Brier loss through 16 matching BP iterations and path products. At evaluation use 50 iterations. Path products approximate joint connectivity. Neither final movie enters training. Both were inspected in the earlier experiments, so these results remain retrospective.
+
+### Does the effect transfer to sampled paths?
+
+On the original 40 dense tiles, keep the frozen trajectory network, four Metropolis–Hastings sweeps, learned controls and paired seeds. At lags ≥8, the earlier normalized squared error uses matched endpoints only and omits the null outcome. Lower is better.
+
+| Prior | All tiles | Drop the largest positive count per movie |
+|---|---:|---:|
+| Original | .996 / .965 | .996 / .998 |
+| Fixed +6 | .406 / .907 | .430 / 1.078 |
+| Learned scalar | .884 / .893 | .895 / 1.006 |
+| Adaptive | .847 / .881 | .844 / .994 |
+
+High-frequency error approaches the always-zero score of 1 after removing one tile. For a separate stress test we generated 32 sets of random crossing curves with localization noise, clutter, finite lifetimes and 10% or 40% independent dropout. Both adaptive fits beat their original scores on every geometry at each dropout rate. Neither beats +6 on any geometry at 10% dropout. At 40% dropout they beat +6 on 18 / 4 of 32 geometries. This point simulation contains no RF or image formation. Independent ultrasound movies are still needed to test transfer.
+
+[Weights, training traces, full-field and tile scores, calibration and paired simulations](results/long_bridge/persistence.json). Use the same extracted [ULTRA-SR data](https://doi.org/10.5281/zenodo.7271766), FFmpeg and CPU setup described below. Keep the previous results for paired comparisons.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.persistence ../ultra-sr
+python -m unittest discover -s tests -p test_persistence.py
+```
+
 ## Can the sampler recover known bubble identities on ULTRA-SR?
 
 **The best association rule changes with the movie.** Constant velocity wins at 2.84 MHz. A four-frame score learned on the short examples beats velocity at 7.24 MHz, including on all ten successive blocks by link F1. The frozen mouse controls do not win. On longer paths, a much larger effect comes from the probability of continuing a track.
