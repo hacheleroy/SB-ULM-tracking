@@ -8,6 +8,62 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## What can residual IQ tell us about identity?
+
+**A bridge conditioned on residual IQ reduces association Brier score on nine of nine ULMShare movies.** Among returning sources, mean correct recovery increases from 12.06% to 14.34% at a retrospectively matched 10% false-link rate. The identities are simulated. We also withhold native IQ frames in a separate test.
+
+![Model-based swap error and paired changes in association Brier and returned identities](results/long_bridge/residual_bridge.png)
+
+**A. Ambiguity with known paths.** Consider two known paths diverging laterally from a common point over six frames, with all other contributions known. Either ordering of the two unit phase marks is equally likely. Use the previous complex Gaussian gain dynamics, scaling the first transition by anchor memory. Both orders have covariance $V=C+A K A^*$ after integrating the background and gains. Here $A$ renders the two paths, $K$ is the conditional gain covariance and $C$ is the background covariance. For conditional mean difference $u$, the optimal decision projects onto $V^{-1}u$. With proper complex noise the real projection has half the complex variance. Thus
+
+$$
+P_{\rm error}=\Phi\left(-\sqrt{u^*V^{-1}u/2}\right).
+$$
+
+Equal marks, coincident paths or zero memory give chance performance. Average over 256 relative phases and nuisance levels estimated from measured clips. At full initial memory, model error is 32.8% at two pixels and 20.9% at eight pixels. These numbers describe a binary experiment with known geometry. They cannot bound every tracking task.
+
+**B and C. Eight-source tracking.** Bars show 95% intervals from 2,000 paired scene resamples per movie. Shading identifies two new mice, 19 and 20. Movies 15a and 15b are two acquisitions of mouse 15. We use 256 scenes per movie, with simulated sources, supplied anchors and candidate lists on measured backgrounds. Brier differences favor the joint bridge on each movie. Four of nine recovery intervals exclude zero. Giving each of the eight mice equal weight, resampling animals 10,000 times yields an exploratory gain of 2.35 percentage points [1.55, 3.31]. Prior experiments informed design on the first seven movies.
+
+### A conditional distribution over complete assignments
+
+We first integrate the dynamic background and independent circular complex gains of variance 25 at the bright events. For observed field $Y$, candidate responses $D$ and background precision $P$, the residual score is
+
+$$
+P\left[Y-D(D^* P D+I/25)^{-1} D^*P Y\right].
+$$
+
+We correlate this with the point response and normalize by the square root of the pre-elimination response information. A shared network reads centered IQ, anchor history, local scores and the residual along five possible paths per edge (one straight, four antithetic Brownian paths). It scores path nodes and predicts complex weak gains. Summing over nodes gives edge weights. Exact subset recursion normalizes the resulting law over exclusive covers. Draw a cover and then a node per active source. A frozen conditional duration law handles delayed exits. This is a finite path approximation. The bridge retains the existing prior on local trajectories and uses no test identities as inputs.
+
+The reconstruction adds the fitted bright field to the posterior mean of the weak responses, summed coherently. The loss combines 0.4 times per-source cover log loss, marginal Brier, 0.6 times conditional identity log loss on links averaged over all sources, and 1.5 times per-scene normalized complex reconstruction error. The reconstruction gradient passes through the exact assignment marginals. We use 3,072 mouse-10 injections for training and 256 mouse-11 scenes for epoch selection and operating thresholds. Each movie supplies an unlabeled 48-frame prefix for covariance and PSF adaptation. Test injections use the next 48 frames.
+
+### Which part improves tracking?
+
+![Controlled ablations, calibration and held-out native IQ prediction](results/long_bridge/residual_controls.png)
+
+| Model | Brier ↓ | Decision ECE ↓ | Recovery at 10% ↑ | Injected field NMSE ↓ |
+|---|---:|---:|---:|---:|
+| Earlier centered bridge | .8063 | .0413 | 12.06% | — |
+| New network without residual input | .8064 | .0283 | 10.68% | .2011 |
+| Reconstruction loss alone | .8420 | .0283 | 10.99% | .1776 |
+| Residual bridge, detached decoder | .7831 | .0266 | 14.41% | .2021 |
+| Residual bridge, joint training | .7853 | .0323 | 14.34% | .1790 |
+
+The table averages nine movie scores at seed 9331. ECE compares confidence and correctness of the exclusive decisions in ten equal-count bins, including private outcomes. Detached training stops reconstruction gradients at the shared representation and path weights. Across seeds 9331–9333, the joint model consistently improves reconstruction relative to detached training. Their Brier ranking changes with seed. Residual features are the clearest source of the association gain.
+
+**Threshold transfer.** At the matched rate, the two new mice average 12.67% recovery for the centered baseline and 14.86% for joint training. With penalties frozen on mouse 11, all nine movies average 12.25% versus 12.81% recovery at 10.24% versus 8.10% false links among nonreturning sources. The paired animal interval for the fixed-threshold recovery difference includes zero. Matched rates use test labels solely for evaluation.
+
+**Measured IQ without injections.** Hide frame five of ten before selecting proxy peaks. Fill that input with adjacent-frame interpolation, estimate the bubble component and predict the missing background from the observed residuals. Score the central 15 by 15 pixels of 256 clips per movie. The bridge beats interpolation on all nine movies. The background alone has lower error on eight. These data cannot establish native identity recovery.
+
+[Code and sampler](src/sbulm/residual_bridge.py) · [Metrics and uncertainty](results/long_bridge/residual_bridge.json) · [Fitted weights](results/long_bridge/residual_weights.json) · [Tests](tests/test_residual_bridge.py)
+
+Use the CPU dependencies below with g++, h5py and hdf5plugin. The experiment reads public byte ranges for the first 96 frames of [ULMShare](https://doi.org/10.1038/s41597-026-08523-2) (Rauby et al., CC BY 4.0) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare), caches beamformed IQ outside the repository and reruns the ablations. The JSON identifier 25 denotes the second acquisition of mouse 15.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.residual_bridge ../mouse-cache
+python -m unittest discover -s tests
+```
+
 ## Can we separate moving bubbles from a changing background?
 
 **A dynamic background reduces reconstruction error for injected microbubbles on all seven ULMShare movies. Correctly identifying a returning bubble remains harder.** At 10% false links, the joint model recovers more returns than geometry alone and fewer than the earlier centered bridge on every movie.
