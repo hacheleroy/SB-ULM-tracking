@@ -8,6 +8,69 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## What limits the eight-source continuous bridge?
+
+**The previous local model recovers more identities at the same false-link rate.** Longer chains close part of the gap. A model of local energy accounts for most of the gain from conditioning the background. The learned proposals increase acceptance, with a small and uncertain reduction in marginal error at matched runtime.
+
+![Eight-source identity recovery at a common false-link rate, association Brier scores under four background models and changes in total variation at matched time](results/long_bridge/moving_bridge.png)
+
+A and B use distinct background protocols and the same first 128 simulated events per mouse. C uses 48 events per mouse. A uses the first protocol and reports a retrospective operating point. B and C favor lower values. C shows paired 95% scene bootstrap intervals. These quantify finite-scene variation conditional on the two movies, reference runs and measured times.
+
+### 1. Continuous motion, uncertain return and exit
+
+We replay the 512 switching scenes per mouse from the earlier eight-source benchmark. For each of eight known anchors there are eight possible timestamped detections and seven private options. A detection can be used once. A link spans one to five missed frames, with a bright return in frames 2–6. Unlinked sources can exit immediately, contribute weakly until exit, or remain through frame six. An unused event is a new arrival. The window ends for a linked source at its first return. Repeated gaps along one long track and unknown initial counts remain open.
+
+Each source has six two-dimensional standard Gaussian increments, including auxiliary increments after exit. A linked path subtracts its linear endpoint error to hit the selected detection. An unlinked path follows its initial velocity with diffusion. We use a step scale of 0.48 pixels. A motion-dependent complex autoregression attenuates coherence using anchor history and a fitted persistence factor. The model sums the complex point responses, removes a static level per spatial frequency and integrates all gains jointly. A draw from the conditional gain distribution accompanies the final state. The sampler uses one-row moves, label swaps and Gaussian path moves with probabilities 0.6, 0.2 and 0.2. Each sweep visits all sources in random order.
+
+The inference parameters come from mouse 10. ULMShare mice 11 and 12 provide measured backgrounds, phase snippets and point responses for the injections. These are **simulated identities**. The first protocol retains the earlier whole-movie preprocessing for comparability. Entries are mouse 11 / mouse 12. The exclusive decision maximizes the expected number of correct source labels. Brier scores sum over eight destinations plus delayed and immediate non-return.
+
+| 512 scenes per movie | Correct among returns ↑ | Linked among non-returns ↓ | Brier ↓ |
+|---|---:|---:|---:|
+| Previous local latent bridge | 32.5 / 29.6% | 59.1 / 62.8% | .804 / .823 |
+| Continuous, two chains of 32 warmup + 96 retained | 17.9 / 19.5% | 39.2 / 40.9% | .856 / .872 |
+| Alternative selected by Brier on 96 mouse-10 scenes, no static level | 20.7 / 18.5% | 40.1 / 44.5% | .859 / .931 |
+
+**Does a more conservative decision explain this gap?** On the first 128 scenes per mouse, we subtract a common penalty from the expected utility of each link before exclusive assignment and interpolate the resulting curves at 40% false links. This uses test labels for a descriptive comparison only. Local, short and long chains recover 25.3 / 25.6%, 19.5 / 19.8% and 21.4 / 22.7% of returns, respectively. Long chains use 192 warmup + 960 retained sweeps each. Mean between-chain total variation (TV) on the 15 options falls from .318 / .350 to .110 / .132. Longer sampling still leaves appreciable disagreement.
+
+### 2. Can local motion predict the residual IQ?
+
+Fit spatial clutter modes, normalization and covariance on frames 1–48 of each movie. For each 25 × 25 tile use the previous six frames to predict the covariance of the following six. The predictors are log power and the means and RMS values of two apparent displacement components from regularized Lucas–Kanade fits to log envelopes. The model averages training lag products using a Gaussian kernel with bandwidth set by the 32nd neighbor among 448 transitions. The resulting Toeplitz covariance is mixed equally with the pooled estimate. A negative control permutes motion across test prefixes offline while retaining energy. All fits allow an unknown static level.
+
+| Background | Native missing-frame NMSE ↓ | Native next-frame NMSE ↓ | Injected association Brier ↓ |
+|---|---:|---:|---:|
+| Pooled covariance | .166649 / .020311 | .179689 / .030788 | .907 / .998 |
+| Energy | .169140 / .020533 | .181789 / .032040 | .887 / .908 |
+| Energy and motion | .166661 / .020242 | .178842 / .032337 | .887 / .908 |
+| Shuffled motion | .166677 / .020217 | .178856 / .032339 | .890 / .913 |
+
+The first two columns use 512 native clips per mouse from frames 49–96. We predict frame three from the other five or frame six from the preceding five. Adjacent clips and tiles may be dependent. The final column adds synthetic events to 128 distinct target clips with untouched prefixes and uses two chains of 24 + 72 sweeps. The Brier change from adding motion to energy is +.0009 [−.0130, .0153] / +.0002 [−.0172, .0166] in 2,000 paired scene bootstrap draws. The permutation control gives little evidence of a specific contribution from apparent motion. The measured residuals have no separate tissue and bubble labels.
+
+### 3. Learned proposals with Metropolis correction
+
+We return to the first likelihood to isolate the sampler. A shared MLP learns label logits and conditional innovation shifts from 1,024 mouse-10 simulations with 48 + 192 teacher sweeps. Inputs include geometry, anchor reliability, matched complex IQ and spatial differences sampled along straight candidate paths. The loss combines cross entropy with a squared error on innovations, weighted by empirical option probabilities. Availability is approximated during training. At inference each row samples from the exact free set. The reverse-to-forward probability ratio uses the old and new logits because the other rows stay fixed.
+
+For a proposed label, write the physical innovations as $e=u+m$ with learned shift $m$. Gaussian updates preserve the reference law of $u$. The target log density relative to this reference includes $-m^T u-\|m\|^2/2$ for every row, including after a swap. This corrects the proposal under the assumed model. A dense independent calculation checks the likelihood, posterior gain means and change of measure.
+
+We compare 32, 64 and 128 sweeps with 25% warmup and three paired seeds on 48 scenes per mouse. Time includes features, network evaluation and sampling, excluding common field preparation and training. We interpolate mean TV at the largest median 64-sweep time across methods (4.85 / 5.33 ms per scene on this CPU). The reference averages two separate 192 + 960 chains with mutual TV .109 / .121. It is an approximation.
+
+| Proposal | Row acceptance at 64 sweeps ↑ | TV at matched time ↓ |
+|---|---:|---:|
+| Spatial prior | 67.6 / 64.1% | .317 / .345 |
+| Learned labels only | 73.6 / 70.3% | .312 / .334 |
+| Learned labels and shifts | 74.1 / 70.4% | .310 / .337 |
+
+The joint change in TV is −.0069 [−.0144, +.0002] / −.0077 [−.0173, +.0008] over 4,000 paired scene bootstrap draws. Neither interval excludes zero. Higher acceptance alone is insufficient to establish a speedup.
+
+[Experiment](src/sbulm/moving_bridge.py) · [C++ sampler](src/sbulm/moving_bridge.cpp) · [Scores, operating curves, weights and timings](results/long_bridge/moving_bridge.json) · [Numerical checks](tests/test_moving_bridge.py)
+
+Use the three IQ caches described below, the existing latent bridge weights, PyTorch and a C++17 compiler (g++). Timings vary with hardware and load.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.moving_bridge ../mouse-cache
+python -m unittest discover -s tests -p test_moving_bridge.py
+```
+
 ## Does better IQ prediction improve tracking?
 
 **Estimating a local background level helped predict missing IQ. The extra temporal covariance did not improve association probabilities in a controlled two-source pilot.** The field prediction test uses measured data throughout. The association test uses simulated trajectories with measured backgrounds and gain traces.
