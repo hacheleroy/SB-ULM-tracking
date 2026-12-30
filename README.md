@@ -8,6 +8,62 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Which phase measurements help when several bubbles disappear?
+
+**Learning how much to trust phase helped recover more returns than using the envelope alone.** With eight sources, the gain was 14.1 and 12.1 percentage points on two ULMShare backgrounds. The true identities and missed detections were simulated. Abrupt loss of coherence still hurt, and none of the 1,024 mixed eight-source scenes was recovered in full by the updated gate.
+
+![Identity recovery against bubble count, phase changes and gap length. Curves average the two movies equally.](results/long_bridge/adaptive_phase.png)
+
+### Joint first returns
+
+Start with $N$ last detections at frame zero and $N$ unordered candidate events in frames 2 through 6. The candidate times are observed. Each source can link to one candidate, remain weak through the end of the clip, or exit immediately. Unclaimed candidates are new arrivals. Candidate indices are exclusive, while both no-return states can be reused. Summing a source's marginal probabilities over candidates at the same time gives its gap distribution, with an additional no-return bin.
+
+A small network scores envelope samples along every proposed linear bridge and the extrapolated path. A second network scores the same paths with IQ referenced to the last observed phase. The first reliability model uses the previous four phasors including frame zero. The updated model also reads the disagreement between the two networks across plausible continuations and a summary over sources. It learns a separate weight $g_i$ per source using the simulated phase regime and the joint assignment loss. **At inference neither the regime nor the true return time is supplied.** With geometry score $d$, envelope score $u$, phase-aware score $a$ and fitted inverse temperature $s$, the law is
+
+$$
+P(y\mid X)\propto \mathbf{1}_{\rm exclusive}(y)
+\exp\left[s\sum_i\left(d_{i,y_i}+u_{i,y_i}+g_i(a_{i,y_i}-u_{i,y_i})\right)\right].
+$$
+
+A subset recursion sums this distribution in $O(N^2 2^N)$ time. It provides exact marginals and joint draws for the learned scores. The decision maximizes the expected number of correct source labels under exclusion. For a sampled link, a Gaussian bridge provides a conditional path draw. IQ influences the link and duration, while the path residual uses its motion prior. Overlapping IQ probes make this a conditional model with shared evidence. These scores do not define a physical image likelihood.
+
+### What changes at eight sources?
+
+Each cell gives mouse 11 / mouse 12. Identity requires selecting the correct time-stamped event among true returns. Time uses the most probable missed-frame count among all bins, evaluated on true returns. Gap Brier sums squared errors over six bins on all sources. Joint negative log likelihood is in nats per source.
+
+| Mixed phase regime | Identity ↑ | Time ↑ | Gap Brier ↓ | Joint NLL ↓ |
+|---|---:|---:|---:|---:|
+| Geometry | 14.4 / 16.1% | 35.5 / 33.4% | 0.733 / 0.734 | 1.772 / 1.756 |
+| Envelope | 19.3 / 19.1% | 37.0 / 36.0% | 0.727 / 0.728 | 1.739 / 1.747 |
+| Fixed IQ | 25.3 / 23.2% | 29.2 / 29.3% | 0.713 / 0.727 | 1.713 / 1.777 |
+| Direct IQ | 33.6 / 32.1% | 46.8 / 44.3% | 0.656 / 0.678 | 1.514 / 1.586 |
+| Direct IQ with extra training | 34.4 / 33.2% | 48.4 / 46.4% | 0.656 / 0.676 | 1.517 / 1.574 |
+| History gate | 33.6 / 31.0% | 45.1 / 43.6% | 0.662 / 0.683 | 1.540 / 1.646 |
+| Updated gate | 33.4 / 31.2% | 46.5 / 44.2% | 0.660 / 0.681 | 1.528 / 1.613 |
+| Known phase regime | 37.1 / 34.7% | 50.3 / 47.4% | 0.638 / 0.667 | 1.452 / 1.588 |
+
+The updated gate gained 14.1 [12.3, 15.8] and 12.1 [10.3, 13.9] points over envelope in 2,000 paired scene bootstrap resamples (95% intervals conditional on the empirical pools). With four sources, it scored 49.0 / 47.3% and with six, 39.3 / 38.3%. In the eight-source mixed condition the gate ranked the injected phase regimes with AUROC .912 / .897. The weights serve as interpolation coefficients. They need not be calibrated coherence probabilities.
+
+**False links matter.** The updated gate linked 55.7 / 57.1% of non-returning sources to an event at the default decision. Requiring a marginal above 0.5 reduced that rate to 3.2 / 4.9%, with 219 / 203 correct links out of 319 / 340 accepted. This recovers only 7.4 / 6.8% of the 2,953 / 2,991 true returns. At this threshold, two accepted links cannot share a candidate.
+
+**Abrupt phase loss.** With empirical phase histories followed by random phases for all sources, the history gate scored 12.7 / 12.7%. Updating from the field improved this to 15.0 / 16.7%, below envelope at 19.3 / 20.3%. The selected-label calibration error rose from .020 / .015 in mixed scenes to .106 / .105 (ten equal-count bins). With the same additional training scenes, direct IQ scored 13.0 / 13.8% after abrupt loss and 34.4 / 33.2% in the mixed condition. Relative to this control, explicit gating gained 2.1 / 2.8 points after abrupt loss but lost 1.0 / 2.0 points in the mixed condition. The main gain over envelope therefore cannot be attributed to explicit gating alone.
+
+**Native check.** We hid interior coordinates on simultaneous isolated envelope tracklets, retaining all original IQ. With 41 / 55 overlapping windows and 119 / 275 source instances, the updated model linked 116 / 260 correctly, versus 117 / 264 for envelope. Each remaining decision was a no-return state. Given universal return, geometry alone reproduced every pairing. This easy proxy has no independent identity or absence labels.
+
+### Reproduce the experiment
+
+We reuse the [ULMShare](https://doi.org/10.1038/s41597-026-08523-2) IQ caches below. All sources contribute to a common 25 × 25 complex field for six frames. The simulator samples partial matches from the same spatial prior used in inference, adds weak moving point responses, and stops rendering each returning target at its bright endpoint. The four prefix phases are supplied separately. Empirical increments come from overlapping ten-frame snippets (50 / 39 / 144 for mice 10 / 11 / 12) independent of simulated motion. Mixed scenes assign each source an empirical or uniform phase process with equal probability and switch it with probability 0.1 after frame zero. Source count, last detections and candidate lists are given. Gaps of one to five frames are imposed by masking. No detector establishes invisibility.
+
+Train on mouse 10 with three to five sources. Use 11,200 mixed scenes for envelope, history and direct IQ, and 11,200 empirical-phase scenes for fixed IQ. Train the updated gate and further train a copy of direct IQ on the same 15,360 additional scenes including common phase failures. Fit scalar temperatures on 512 mixed scenes from separate background frames. The phase pool and template use the full training clip. Test 512 paired simulations per condition and movie, sharing draws across phase interventions. The update was motivated by a pilot on these same movies with different simulation seeds. Results are exploratory and do not estimate generalization across animals.
+
+[Code](src/sbulm/adaptive_phase.py) · [Weights, temperatures, diagnostics and paired intervals](results/long_bridge/adaptive_phase.json)
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.adaptive_phase ../mouse-cache
+python -m unittest discover -s tests -p test_adaptive_phase.py
+```
+
 ## When can IQ resolve a missing identity?
 
 **Calibrated acoustic observations can identify all four states' transition probabilities under explicit conditions.** In controlled two-source crossings, phase-referenced IQ improved identity recovery over envelope measurements on both held-out ULMShare backgrounds. The gain reversed when we randomized the injected phases. Natural identity labels remain unavailable.
