@@ -8,6 +8,63 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## When can IQ resolve a missing identity?
+
+**Calibrated acoustic observations can identify all four states' transition probabilities under explicit conditions.** In controlled two-source crossings, phase-referenced IQ improved identity recovery over envelope measurements on both held-out ULMShare backgrounds. The gain reversed when we randomized the injected phases. Natural identity labels remain unavailable.
+
+![Weak and absent probe laws, matched identities under phase and amplitude changes, and presence calibration](results/long_bridge/acoustic_bridge.png)
+
+### Two acoustic measurements identify the transition matrix
+
+Assume the four-state model below, an absorbing exit, a known detection at time zero and correctly attributed first returns. Let the first four return probabilities be $d,a,b,b\rho$ with $b>0$. After $k$ consecutive misses let $w_k$ be the probability of continued presence. Suppose a probe $Z_k$ has calibrated conditional distributions $f_{Mk}$ and $f_{Ak}$ given that miss history and respectively presence or absence. They must include the same detection selection rule and nuisance distribution as the data.
+
+$$
+g_k=f_{Ak}+w_k(f_{Mk}-f_{Ak}), \qquad k=1,2.
+$$
+
+If the two laws differ on any measurable set, its observed frequency determines the unique mixture weight at that lag. Equivalently, for binned measurements with positive mass the information per probe is $\sum_z (f_{Mk}(z)-f_{Ak}(z))^2/g_k(z)$. No independence between the two probes is required for this marginal argument. Define $u=(1-d)w_1$ and $v=(1-d-a)w_2$. With positive denominators the unique matrix in state order D, M1, M2+, A is
+
+$$
+T=\begin{pmatrix}
+d&u&0&1-d-u\\
+a/u&0&v/u&1-(a+v)/u\\
+b/v&0&\rho&1-\rho-b/v\\
+0&0&0&1
+\end{pmatrix}.
+$$
+
+Indeed $u$ and $v$ are the joint probabilities of one and two successive misses with continued presence. The unique first-return paths at steps two and three give the first column by division. The tail ratio gives the third diagonal entry. Survival is one minus the exit column and conditional detectability is the first column divided by survival. The constraints include $v\le u-a$, $u\le1-d$ and $b\le v(1-\rho)$. Equal emissions at one lag leave the corresponding mixture equation uninformative. Unknown emission laws or unresolved target permutations require additional assumptions. This is a sufficient condition for this renewal model, with no claim of general novelty.
+
+**Measurement check.** We learned two ten-bin likelihoods on mouse 10 for the real component of IQ aligned to the last phase. Each local probe was restricted to magnitude below four depth medians. A paired weak injection used empirical phase increments, location jitter and amplitude 0.6–2 times the median. Absence means no added target. Native echoes remain in both cases. We fixed the timing law and used three observationally equivalent chains. For each mixture we drew 100 histograms of 1,000 probes from each test mouse's empirical emission laws. Maximum likelihood with the mouse 10 emissions gave mean absolute errors of 1.95 and 1.85 percentage points in the presence weights before any feasibility clipping. These are controlled mixtures. At boundary chains, ordered clipping to recover a valid matrix was frequent (71–97 of 100 replicates). The check assumes exact return probabilities and does not establish accurate natural lifetimes.
+
+### Joint identity and path inference
+
+Two sources bracket a three-frame gap with two candidate destinations. Each source can be absent, present but unlinked, or linked to one destination. Requiring distinct destinations leaves 14 joint configurations. For each one, sample both paths from Gaussian bridges with a free endpoint for an unlinked source. The discrete state stays fixed through the gap. This local bridge and the transition-matrix check above are separate experiments.
+
+A shared neural network scores the three interior samples along each path. The envelope control interpolates magnitude directly. The IQ model adds real and imaginary samples relative to the source phase. An interaction term scores both sources jointly. We train a conditional log likelihood ratio by cross entropy over configurations and prior draws. Add the geometry log prior, divide only the learned score by a fitted temperature, then normalize over the entire bank. The sampler draws a joint assignment and both paths together. The score is a likelihood ratio estimate on path features. It does not specify a normalized density over raw RF images.
+
+**Protocol.** Reuse the first 96 frames of [ULMShare](https://doi.org/10.1038/s41597-026-08523-2) from [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare) (Rauby et al., CC BY 4.0), subtract three temporal modes and normalize by depth. Train on mouse 10 only, using 33,280 simulated scenes per network with five joint draws per state and 1,024 separate calibration scenes. Background frames are disjoint between training and temperature fitting. The template and phase pool use the full training movie. Test on mice 11 and 12, previously explored elsewhere in this project. In each movie use 2,048 paired scenes per condition, with independent continuous true paths outside a bank of 32 draws per state. Simulated positions, exits and identities are known. The gap is imposed. No detector establishes invisibility. The simulator samples phase increments from envelope-selected tracklets independently of the new motion.
+
+| Nominal condition, mouse 11 / 12 | Both identities correct ↑ | Correct link at 10% false-link rate ↑ | Presence Brier ↓ | Presence ECE ↓ | Joint log loss ↓ |
+|---|---:|---:|---:|---:|---:|
+| Positions | 65.9 / 66.2% | 7.6 / 8.7% | .213 / .208 | .009 / .015 | 2.484 / 2.478 |
+| Envelope | 71.5 / 70.6% | 18.8 / 14.3% | .191 / .194 | .061 / .032 | 2.285 / 2.375 |
+| IQ | 82.1 / 77.7% | 29.2 / 22.0% | .144 / .170 | .030 / .049 | 1.943 / 2.197 |
+| IQ with rotated phase | 68.1 / 68.6% | 10.7 / 8.8% | .255 / .253 | .168 / .189 | 2.686 / 2.729 |
+| Augmented IQ | 79.1 / 76.6% | 29.6 / 20.0% | .159 / .174 | .078 / .027 | 2.043 / 2.201 |
+
+The first column restricts inference to the two permutations when both sources return (492 / 538 scenes). The IQ gain over envelope was 10.6 / 7.1 points. Paired 95% bootstrap intervals were [6.9, 14.4] and [3.3, 10.8] points (2,000 resamples conditional on the two empirical pools). The second column thresholds the most probable destination, interpolating the false-link rate among genuinely unlinked sources. Other columns use all configurations. ECE averages absolute differences across ten equal-count bins. The matched operating point is retrospective. The positional prior is known to the simulator, so its good calibration is expected. For IQ, nominal 90% central-position credible balls covered 88.3 / 86.4% of present targets.
+
+**Stress tests and limits.** Replacing the average template with translated 9 × 9 complex crops gave 81.5 / 78.1% double-return accuracy for IQ versus 71.3 / 69.5% for envelope. At half amplitude IQ scored 72.6 / 69.5%. Independent random injected phases reversed the gain (62.6 / 61.3% versus 73.6 / 70.8%). Training with amplitude and coherence perturbations after observing the failure recovered 70.1 / 67.7%. Finally we masked three sets of interior coordinates on 61 / 279 overlapping pairs of native isolated tracklets. Positions alone reproduced every envelope-derived endpoint pairing. This saturated proxy cannot demonstrate an in-vivo gain.
+
+[Weights, calibration bins, likelihoods, posterior diagnostics and stress tests](results/long_bridge/acoustic_bridge.json). Reuse the three ULMShare IQ caches described below.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.acoustic_bridge ../mouse-cache
+python -m unittest discover -s tests -p test_acoustic_bridge.py
+```
+
 ## Can a missed bubble be distinguished from an exit?
 
 **Return times alone cannot identify physical presence in this model.** Two different latent chains below give the same distribution of every future detection sequence starting at a detection. On ULTRA-SR, learning a stronger motion score helps rank reappearances. Adding a hidden presence state gives no consistent advantage over directly learning the time to the next detection.
