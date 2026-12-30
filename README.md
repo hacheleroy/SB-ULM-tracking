@@ -8,6 +8,74 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do additional associations improve long-range tracking?
+
+**New links help on one synthetic movie. Most of the improvement in probabilistic tracking comes from extending stopped tracks.** A second experiment checks which acoustic views can distinguish a fading echo from a bubble leaving the image plane. All previous benchmarks remain below.
+
+### Train associations through the probability of keeping an identity
+
+![Identity F1 versus horizon and sensitivity to the link cost](results/long_bridge/path_objective.png)
+
+Use the same two 500-frame synthetic ULTRA-SR movies, detector and four consecutive blocks (128, 128, 128 and 116 frames). Both movies have informed development. Fit on the corresponding 20-frame demonstration. At twice the original link budget, keep the physical and revised links and fill remaining slots with the learned ranking. Both objectives use a shared 23–24–1 network with SiLU activation, forward and reverse softmaxes with a stop option and cross-entropy for the next detected match.
+
+The joint objective also backpropagates through skipped frames. Start with R(0) = 1 at every detection. For horizon h, sum each outgoing transition probability times the destination's R(h − lag), ignoring overshoots. Repeat with transitions between different or unlabelled identities masked out, giving clean mass C during training. With Y indicating a detection of the source identity at h, add mean squared error of R against Y and subtract 2 sum(C) / (sum(R) + sum(Y)) at 4, 8 and 16 frames in both directions. The training recursion relaxes exclusivity. Decoding enforces a partial one-to-one assignment with score equal to the geometric mean of the directional probabilities minus a link cost.
+
+| Endpoint identity F1 at 32 frames | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|
+| Earlier global revision | 13.15% | 33.90% |
+| Earlier adaptive selection | 16.47% | 29.67% |
+| Local, demo cost | 15.37% | 30.72% |
+| Joint, demo cost, original links only | 13.18% | 30.78% |
+| Joint, demo cost, expanded links | 15.85% | 30.80% |
+| Joint, local model's cost | 13.66% | 32.62% |
+| Local, zero cost | 19.35% | 30.92% |
+| Joint, zero cost | 18.49% | 32.50% |
+
+Select costs by mean demonstration F1 at 4, 8 and 16 frames (local 0.05 and 0.15, joint 0.025 and 0.30). The joint ranking includes 23,627/27,008 and 119,415/189,389 next matches. Of 1,243 and 187 newly accepted links, only 399 and 26 recover that next match. Expanding the graph at fixed joint scores and cost buys 2.66 points on the first movie and 0.02 on the second. Changing the cost can reverse the comparison between objectives. In the exploratory zero-cost control on the first movie, requiring every visited identity to be correct gives 7.21% local and 8.14% joint. Endpoint F1 alone can hide intervening mistakes.
+
+### Sample extensions and successor changes with latent persistence
+
+![Multiclass Brier reduction over cuts alone by horizon and by block](results/long_bridge/exchange_bridge.png)
+
+Start from the previous adaptive tracks and their learned probability of staying intact. Otherwise draw independent cuts conditional on the track state. Between free tails and heads of distinct original tracks, sample exponential clocks with rates given by the joint model above. Accept only the earliest incident edge at both fragments before a time limit selected on the demo (1 and 16). Each fragment joins at most one other fragment, so each new path crosses between original tracks at most once. Two cut tracks can exchange tails. The conditional sampler can reject draws that fail a requested anchor connection. The evaluation uses unrestricted draws.
+
+This construction preserves every connectivity event within each original track, draw by draw. It preserves the earlier pair probabilities **including their errors**. It cannot reconnect two fragments of the same original track. Evaluate every source detection with a class per destination detection plus a no-match class. For two independent draws D and D′ and reference Y, the expected multiclass Brier is 1 + P(D = D′) − 2 P(D = Y). Pair independent draws within each of three runs of 32 draws per block. This score has a different population and scale from the earlier binary pair score.
+
+| Lower is better, 32 frames | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|
+| Cuts only | 0.31562 | 0.26385 |
+| Keep extensions only after the same draw | 0.31455 | 0.25171 |
+| Extensions and successor changes | 0.31447 | 0.25132 |
+
+The full model improves over cuts in every block at 32 frames. On the second movie 97% of that reduction survives deleting successor changes. At one frame the score deteriorates from 0.59477 to 0.61368 there. At 32 frames the probability of any match averages 7.35% and 6.07%, versus observed 22.02% and 18.37%. **The model still stops too often.** The blocks are dependent and Monte Carlo repetitions measure sampling variability alone.
+
+### Which acoustic views identify an out-of-plane exit?
+
+![Native redetection by mouse, simulated exit discrimination and phase calibration](results/long_bridge/elevation_design.png)
+
+**Native azimuth views.** Beamform 0°, ±1° and ±5° separately for 96 frames in each of 12 ULMShare recordings. The central three average to the archived IQ within 6.22 × 10⁻⁸ relative L2 error. Fit clutter modes and scales on the first 48 frames. In the remainder, take local peaks at least four times the tile reference scale and require a miss within one pixel in the next frame. Logistic models use five frames through the miss to predict a threshold crossing there in the following four frames. Add cross-view coherence and dispersion to the compounded magnitude and temporal coherence features.
+
+Train on mice 10–12 and evaluate nine recordings from mice 13–20. There are 7,017 returns among 12,385 misses. Average mouse 15's two recordings first. Equal-mouse Brier is 0.19559 for the compound, 0.19495 with three separate views and 0.19448 with five (0.19548 after shuffling outer features within recording). The paired five-minus-compound contrast is −0.00111, with an exploratory 95% interval [−0.00623, +0.00354] over 10,000 mouse resamples. Equal event weighting reverses the sign (0.20871 to 0.21141). The linear probe has no elevation baseline. Redetection gives neither identity nor cause of disappearance.
+
+**Simulated elevation views.** With an unknown common complex amplitude in every frame, only the direction of the two-channel response h identifies elevation z. Take h± = exp(−(z ∓ d)²/2 ± iβz)/√2. The ratio exp(2(d+iβ)z) is constant with a common beam, periodic with pure steering and injective with a nonzero offset d for calibrated gains and nonzero signal. In unit circular complex Gaussian noise the information after profiling amplitude A is 2|A|² times the squared norm of the derivative orthogonal to h. At z = 0 and unit amplitude this is 2 exp(−d²)(d²+β²). No view can identify a cause from complete silence alone.
+
+Compare four frames of matched fading and signed linear motion (0.15–0.75 beam standard deviations per frame) in 4,096 paired trials. Profile amplitudes and scan 26 signed speeds. At 10 dB reference SNR, AUC is 0.500 with a common response, 0.832 with offsets ±0.65, 0.963 with ±5° elevation steering (beam standard deviation two wavelengths) and 0.959 with both. With per-channel log-gain and phase errors of standard deviations 0.15 and 0.35 rad, steering AUC drops to 0.872 and false alarms rise from 5.1% to 16.4%. Four extra on-axis reference echoes for relative phase correction restore AUC to 0.943 and reduce false alarms to 7.8%. This is an acquisition design test under a Gaussian beam model.
+
+### Reproduce the three experiments
+
+Extract both [ULTRA-SR Synthetic Data v1.0.0 archives, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) under ../ultra-sr. Use the [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) raw range cache via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare). The CPU setup uses g++, FFmpeg, h5py and hdf5plugin. The last command alone redraws all three figures from archived results.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_persistent_study.py
+python -m sbulm.persistent_study ../ultra-sr
+python -m sbulm.angle_return ../mouse-cache ../view-cache
+python -m sbulm.elevation_design
+python -m sbulm.persistent_figures
+```
+
+[Objectives and weights](results/long_bridge/path_objective.json) · [Bridge draws, aggregated by run](results/long_bridge/exchange_bridge.json) · [View geometry and fits](results/long_bridge/angle_return.json) · [Mouse contrasts](results/long_bridge/angle_contrasts.json) · [Elevation study](results/long_bridge/elevation_design.json)
+
 ## Which uncertainty belongs to the whole trajectory?
 
 **At 32 frames, a learned persistence probability per decoded track reduces pair Brier from 0.2825 to 0.2041 on the first synthetic ULTRA-SR movie and from 0.1210 to 0.1198 on the second.** These are calibration experiments on the same chosen pairs. They do not improve the decoded F1 by construction. We also test which true links the decoder can access and which disappearance mechanisms a single complex image sequence can resolve.
