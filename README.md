@@ -8,6 +8,79 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can phase forecasts reconnect several gaps?
+
+**Learning phase dynamics on measured echoes helps forecast the next two phases. For tracking, calibration depends on how the gaps were created.** With a calibration fit on a separate mouse, combining motion and IQ lowers Brier score from 0.1704 to 0.1602 on masked native tracks. These tracks provide a continuity check. Independent identities are available only for the controlled injections below.
+
+### 1. Phase dynamics on measured IQ
+
+![Measured phase agreement, circular log loss and the effect of changing the forecast on the confidence ranking](results/long_bridge/native_dynamics.png)
+
+Extract complex coefficients along magnitude-peak chains after fitting the point response and clutter filter on frames 1–48. Fit a von Mises law to the phase relative to the last observed echo. Its two natural parameters depend on the two previous phase steps, amplitude variation and a quadratic function of forecast horizon. All available three-echo windows from 416 chains on mice 10–11 supply future targets one to seven frames ahead. The tracking experiment also evaluates a one-step extrapolation of this horizon model at lag eight.
+
+Score the first three echoes of 3,535 chains in frames 49–96 against their next two echoes. Average both acquisitions of mouse 15 first and weight the eight test mice equally.
+
+| Forecast | Cosine agreement ↑ | Circular log loss (nats) ↓ |
+|---|---:|---:|
+| Extrapolate the observed phase slope | 0.9081 | 0.5876 |
+| Hold the last phase | 0.9583 | 0.1886 |
+| Learn from mean phase increments | 0.9608 | 0.1479 |
+| Include amplitude and separate increments | 0.9625 | 0.0989 |
+
+**Why was the old phase indicator so effective?** Ranking by the real part of the mean unit increment gives an upper-minus-lower quartile gap of 0.185 in cosine agreement under extrapolation. Holding the last phase reduces that gap to 0.054 on exactly the same chains. Much of the separation reflects the forecast being evaluated. The learned phase advances by 0.080 radians in absolute value on average, versus 0.182 with direct extrapolation.
+
+### 2. Transport between fragments with births and terminations
+
+![One 48-frame movie with 46 observed fragments and two sampled covers of the same data](results/long_bridge/open_transport.png)
+
+Supply noisy three-frame fragments in random order within each time. The inference graph includes all admissible forward links spanning one to seven missing frames. Attach a stop to each tail and a birth to each head. For link score $s_{ij}$, minimize generalized KL divergence to the positive reference $(\exp(s),1,1)$ subject to unit outgoing and incoming mass. The solution satisfies
+
+$$
+P_{ij}=a_i\exp(s_{ij})b_j,\qquad a_i+\sum_jP_{ij}=1,\qquad b_j+\sum_iP_{ij}=1.
+$$
+
+The two slack masses are probabilities of termination and birth. Alternating scaling and Newton refinement give residuals below $10^{-10}$ at inference. The expected number of tracks is the sum of birth masses. To sample one exclusive cover, lift $P$ to a doubly stochastic matrix with diagonal slack blocks and lower-right block $P^T$. Sample a Birkhoff decomposition and draw Brownian bridges between connected fragments. This specifies one joint sampler consistent with the marginals. It does not establish the true joint posterior over tracks. No factorial enumeration is required. The example shows two draws with 11 and 9 paths for eight injected sources.
+
+### 3. Joint learning and transfer
+
+![F1 across successive links, changes in association Brier by mouse, and transfer to native fragments](results/long_bridge/gap_transfer.png)
+
+Learn the velocity and displacement penalties jointly with amplitude scores and circular phase likelihood ratios. The phase predictor trained on native chains stays fixed. Learn concentration from its confidence and deblending uncertainty. The interior cue uses a residual IQ sample near the midpoint, averaged spatially over four Brownian uncertainty offsets. Backpropagate through 32 scaling steps with either marginal Brier loss or marginal log loss on both ends. Select checkpoints on mouse 12. Decode exclusive assignments by minimizing outgoing classification error. F1 at three links compares endpoints after exactly three successive decisions.
+
+**Controlled crossings.** Each of nine movies supplies 64 measured backgrounds over 48 frames, each used with four and eight injected sources. Sources enter and exit asynchronously. Visible fragments are separated by one to six missing frames. Phase increments come from separate first-half chains. We sum complex responses before jointly fitting the visible amplitudes. The faint condition retains 35% amplitude during gaps. Across 1,152 evaluations it supplies 34,598 fragments and 13,949 true three-link pairs. Counts and identities stay hidden from the estimator.
+
+| Training and inputs | Brier ↓ | F1 at one link | F1 at three links | Track count MAE ↓ |
+|---|---:|---:|---:|---:|
+| Brier, motion | 0.2299 | 82.22% | 59.27% | 0.621 |
+| Brier, motion and learned IQ | 0.2254 | 82.07% | 60.04% | 0.320 |
+| Log loss, motion | 0.2284 | 82.18% | 59.13% | 0.604 |
+| Log loss, last phase | 0.2250 | 82.28% | 60.18% | 0.330 |
+| Log loss, learned phase | 0.2219 | 82.41% | 60.36% | 0.332 |
+| Log loss, omit midpoint phase | 0.2214 | 82.45% | 60.57% | 0.337 |
+
+With log loss the paired change in Brier versus motion is −0.0065, with a descriptive 95% interval of [−0.0299, +0.0245] over 10,000 mouse resamples. The error in the estimated number of active sources per frame falls from 0.456 to 0.442. Removing all signal from the hidden sources gives Brier 0.2110. Independently scrambling source phase raises it to 0.2594. The midpoint phase offers no additional gain here.
+
+**Native masked continuity.** Within each spatial tile, split tracks selected by unambiguous nearest magnitude peaks into fragments and hide the intervening localizations. The IQ remains intact. On these 9,329 fragments with 5,660 proxy links, the frozen joint model scores 0.1893 versus 0.1770 for motion alone. In an exploratory follow-up, fit motion and acoustic scales and an intercept on masked chains from mouse 12 by Brier loss.
+
+| Native proxy after recalibration | Brier ↓ | One-link F1 |
+|---|---:|---:|
+| Motion | 0.1704 | 87.47% |
+| Motion and last phase | 0.1604 | 87.89% |
+| Motion and learned phase | 0.1602 | 88.04% |
+
+The joint model improves Brier over recalibrated motion on all eight mice (paired interval [−0.0135, −0.0065]). Its F1 difference includes zero. The same recalibration worsens Brier on faint injections to 0.3682. We retain both fits. The native reference selects already visible chains and shares observations with the model. These scores establish agreement with the original tracking rule, with no independent verification of physical identity.
+
+### Run the multi-gap benchmark
+
+[Results and learned weights](results/long_bridge/gap_transfer.json) · [Native phase law](src/sbulm/native_dynamics.py) · [Movies and masking](src/sbulm/fragment_movies.py) · [Transport and sampler](src/sbulm/open_transport.py) · [Runner](src/sbulm/gap_transfer.py)
+
+Use the CPU environment below with h5py and hdf5plugin. The runner reuses the [ULMShare data, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) cache from [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare).
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.gap_transfer ../mouse-cache
+```
+
 ## Does local phase memory help preserve identities?
 
 **A small gain on controlled crossings survives comparison with a simple phase cue.** The local IQ bridge reduces identity Brier score from 0.2362 to 0.2329. Adding an unsupervised correction of the matching scores brings it back to 0.2386. On native signals a simple phase cue ranks predictable fragments more effectively than the learned model.
