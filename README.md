@@ -8,6 +8,59 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can the sampler recover known bubble identities on ULTRA-SR?
+
+**The best association rule changes with the movie.** Constant velocity wins at 2.84 MHz. A four-frame score learned on the short examples beats velocity at 7.24 MHz, including on all ten successive blocks by link F1. The frozen mouse controls do not win. On longer paths, a much larger effect comes from the probability of continuing a track.
+
+![Full-movie link metrics and sensitivity of long-range identity error to the continuation weight](results/long_bridge/ultra_sr.png)
+
+### Two 500-frame simulations with a common detector
+
+We independently implemented the evaluation in [Lerendegui et al., IEEE TMI 43 (2024), Eqs. 1–5](https://doi.org/10.1109/TMI.2024.3388048). The two columns in each cell refer to **2.84 / 7.24 MHz**. Scores pool counts or distances over 499 transitions per movie. Higher is better here.
+
+| Tracker | Link precision (%) | Link recall (%) | Link F1 (%) | Distance score | ID recall at 160 ms (%) |
+|---|---:|---:|---:|---:|---:|
+| Distance assignment | 94.2 / 67.2 | 84.4 / 52.0 | 89.0 / 58.6 | +.198 / −.643 | 56.1 / 21.6 |
+| Constant velocity | 95.7 / 73.2 | 92.0 / 57.7 | 93.8 / 64.6 | +.556 / −.541 | 60.9 / 33.0 |
+| Learned score, MAP | 99.0 / 86.2 | 41.2 / 62.9 | 58.1 / 72.7 | −.576 / −.400 | 15.3 / 35.4 |
+| Belief propagation (BP) | 99.1 / 89.9 | 40.4 / 58.3 | 57.4 / 70.7 | −.585 / −.455 | 14.8 / 31.1 |
+| Transport | 99.0 / 89.9 | 38.7 / 57.9 | 55.7 / 70.4 | −.602 / −.460 | 12.2 / 30.5 |
+| Fixed Rao–Blackwell | 99.1 / 89.9 | 40.4 / 58.3 | 57.4 / 70.7 | −.585 / −.455 | 14.9 / 31.0 |
+| Learned controls | 98.0 / 87.5 | 38.6 / 57.5 | 55.4 / 69.4 | −.521 / −.450 | 1.8 / 26.6 |
+| Six-frame extrapolation, exploratory | 97.1 / 84.4 | 86.3 / 68.2 | 91.4 / 75.4 | +.399 / −.159 | 49.8 / 35.7 |
+
+**Data and scoring.** We decoded the magnitude videos, smoothed them and refined peaks by parabolic interpolation. On each 20-frame development movie, we selected smoothing and depth-normalized threshold by localization F1. We used the metadata grid, assumed 1540 m/s and matched one-to-one within half a wavelength by maximum cardinality then minimum distance. The detector matched 30,362 of 77,465 positions at low frequency (70.7% precision, 39.2% recall, 124.1 µm mean error) and 200,764 of 275,163 at high frequency (54.1%, 73.0%, 31.8 µm). Trackers saw every detection. Only pairs with two matched endpoints entered scoring, leaving 22,781 / 166,925 true links. The distance score uses detected coordinates for all link lengths. F1 and endpoint identity recall over eight uninterrupted assignment steps are supplemental. The latter counts correct final IDs even after an intermediate switch. The JSON also reports strict clean paths.
+
+**External context.** The overall challenge winner EID22 is near 90% tracking precision, 88% recall and +0.12 distance score by visual reading of Fig. 9, with localization recall around 42%. Different detections can substantially change tracking difficulty. This is a retrospective reproduction without official scoring or a leaderboard rank. Each frequency also changes the network, bubble density and field of view. Temporal blocks describe consistency within a movie.
+
+**Association model.** Develop on zero-based frames 0–19, using alternate frames to match the finals' 20 ms lag (frames 1–500). Tune the constant-velocity assignment gate by link F1. Learn symmetric row/column conditional odds for a partial matching from displacement, intensity and linear extrapolation residuals in the two flanking frames. The 1 mm candidate gate admits only 86.4% / 92.6% of eligible links. MAP, 50-iteration BP and transport use these same odds. Freeze the mouse-trained proposal and controls below, using 64 draws and four MH sweeps per transition. Fixed RB averages row and column conditional means. Decode marginals by maximum-weight matching with gain 2p − 1 and free stops. Clip signed controls only for decoding. The controls extrapolate from lag ≥8 to lag one, with 5,216 / 1,692,746 out-of-range estimates among 35,263 / 2,864,111 candidates. The AVI files provide no complex IQ. The six-frame diagnostic adds two outer frames and a wider 1.6 mm gate after inspecting results, so its gains cannot be attributed to context alone.
+
+**Exact-position control.** Refit on development coordinates only and strip labels, order and amplitudes from the final inputs. Link F1 becomes 94.1 / 73.2% for velocity, 85.0 / 81.5% for MAP and 78.8 / 77.2% for learned controls. This changes the eligible population and the fitted models.
+
+### What limits long-range identity estimates?
+
+We ran the original path sampler on 40 tiles. For each of ten 48-frame windows per movie, take the two most populated grid cells (5 / 0.8 mm sides) and allow a single missed frame per edge. Use eight groups of 112 draws after four block sweeps, sharing paths across readouts. We switched to fixed work because some tiles exceeded 150 ms before the first estimate. Evaluate all pairs of matched detections at least eight frames apart. Divide total squared error by the number of same-ID pairs, so always predicting zero scores 1. Lower is better. These dense crops have 9,634 / 811 positive pairs. They do not represent whole movies.
+
+| Readout | Original odds | Add 6 to each link log weight, exploratory |
+|---|---:|---:|
+| BP path products | .9966 / .9669 | .4097 / .8386 |
+| Transport | .9960 / .9681 | .4062 / .9139 |
+| Learned controls | .9959 / .9649 | .4057 / .9067 |
+
+A path exists for 94.0% / 100% of positives when ignoring conflicts. Learned controls reduce repeat variance by 55% / 23%, yet true pairs receive mean scores of just .0021 / .0196. The post hoc continuation sweep changes the results far more. A +6 shift multiplies each edge's odds by about 403 and may also join unrelated tracks. BP wins at high frequency under this shift.
+
+**Sensitivity to individual tiles.** The shifted control reduces squared error in 19 of 20 low-frequency tiles. At high frequency only six tiles have any positives and a single tile accounts for 692 of 811. Removing the tile with the most positives per movie gives .9962 → .4303 at low frequency but .9979 → 1.0780 at high frequency. The apparent benefit at high frequency reverses.
+
+The next test should learn survival and missed-detection probabilities on separate simulations, lock them, then evaluate identity loss and false continuations on unseen networks.
+
+[Per-movie scores, ten temporal blocks, detector sweep, long-range controls and sensitivity](results/long_bridge/ultra_sr.json). Obtain [ULTRA-SR Synthetic Data v1.0.0, Lerendegui et al. (CC BY 4.0)](https://doi.org/10.5281/zenodo.7271766). Extract both test_data.zip and challenge_data.zip into ../ultra-sr. Use the CPU requirements, FFmpeg (tested with 7.1.6) and g++.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m unittest discover -s tests -p test_ultra_sr.py
+python -m sbulm.ultra_sr ../ultra-sr
+```
+
 ## Can learned controls pay for themselves within 150 ms?
 
 **At the same CPU deadline, learned controls reduce repeat variance by 45.4% and long-range error by 25.0% relative to unadjusted transport with online averaging.** Both this comparison and the same-path comparison favor the controls on all 16 tiles. A fast deterministic baseline wins on nine tiles.
