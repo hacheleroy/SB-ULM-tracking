@@ -8,6 +8,80 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Which uncertainty belongs to the whole trajectory?
+
+**At 32 frames, a learned persistence probability per decoded track reduces pair Brier from 0.2825 to 0.2041 on the first synthetic ULTRA-SR movie and from 0.1210 to 0.1198 on the second.** These are calibration experiments on the same chosen pairs. They do not improve the decoded F1 by construction. We also test which true links the decoder can access and which disappearance mechanisms a single complex image sequence can resolve.
+
+### 1. Generate new associations beyond the two existing covers
+
+![Recall as the number of allowed links increases](results/long_bridge/propose_links.png)
+
+Let B be the number of distinct links in the union of the physical and globally revised covers in each block. For lags 1–4, retrieve up to three neighbours of the last position and two near its velocity extrapolation. Retain the union in the search pool. Fit forward and reverse categorical models with shared logits and a private null choice on the corresponding 20-frame demonstration. Score links by the geometric mean of the two conditional probabilities. The inputs describe velocity consistency, proposal agreement, displacement, competition, lag and amplitude. We report top-ranked candidates and archive eight Gumbel draws without replacement per block.
+
+Recall counts the next detected occurrence of the same reference identity within four frames, conditional on both detections existing. The denominators are 27,008 and 189,389. Budgets count output links, excluding the cost of searching the larger pool. Both 500-frame challenge movies have informed development.
+
+| Candidate rule | Budget | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|---:|
+| Previous union | B | 80.98% | 59.09% |
+| Learned replacement | B | 76.11% | 57.59% |
+| Union plus closest | 2B | 85.74% | 60.74% |
+| Union plus model trained only outside union | 2B | 86.06% | 61.14% |
+| Union plus full learned ranking | 2B | **87.41%** | **62.94%** |
+| Union plus full learned ranking | 4B | 95.10% | 65.71% |
+| Entire search pool | Variable | 99.22% | 76.03% |
+
+Replacing the union loses more correct links than it gains. At twice the budget the full ranking recovers 1,737 and 7,291 additional true links, compared with 1,287 and 3,115 for distance. Under the same new decoder, 32-frame identity F1 changes from 12.61% to 13.13% and from 30.38% to 30.38%. The decoder maximizes total score minus a per-link cost chosen on the demo. The earlier 16.47% and 33.90% references still exceed these scores. Coverage is only one constraint on tracking.
+
+### 2. Fit persistence directly on multi-horizon identity outcomes
+
+![Brier by lag and change on each temporal block](results/long_bridge/track_persistence.png)
+
+Freeze the previous adaptive cover so that every model is scored on exactly the same endpoint pairs. With probability w for a given track, keep it intact. Otherwise retain each of its edges independently with probability p. A draw only cuts tracks, so it cannot introduce conflicts or repair an existing identity switch. For a decoded segment from a to b on track T, the probability that it remains connected is
+
+$$
+P(a\leftrightarrow b)=w_T+(1-w_T)\prod_{e\in[a,b)}p_e.
+$$
+
+Fit against equality of endpoint reference IDs. Unmatched detections count as errors. Average the Brier loss equally over lags 1, 4, 8 and 16 on the demonstration. The decoder sees the whole block. The successful variant freezes edge probabilities at the earlier restricted matching marginals and takes the previous mixture logit as its intercept. Learn a regularized logistic correction from within-block standardized track features including agreement, velocity consistency, competition and length capped at 16 links. Standardization weights each outgoing link equally. This is an offline estimate. It was explored after seeing poor transfer from jointly refitting edge and track probabilities.
+
+| Brier at lag 32, lower is better | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|
+| Previous sampled persistent mixture | 0.2825 | 0.1210 |
+| Joint refit of edge and track weights | 0.2670 | 0.1880 |
+| Frozen edges and fixed persistence | 0.2825 | 0.1210 |
+| Length correction alone | 0.2637 | 0.1208 |
+| Learned correction shuffled within identical lengths | 0.2155 | 0.1201 |
+| Learned track correction | **0.2041** | **0.1198** |
+
+The gain over fixed persistence occurs in each of four blocks in both movies. Blocks from a single movie are dependent. The second improvement is small. At lag 32 the mean predicted versus observed probabilities are 60.00% versus 68.36% on 3,900 pairs and 81.59% versus 85.29% on 18,182 pairs. Ten-bin calibration error drops from 0.2574 to 0.0897 and from 0.0492 to 0.0392. The same-length shuffle has slightly lower calibration error despite worse Brier. Prospective validation needs new movies.
+
+### 3. Spatial motion, acoustic coherence and disappearance
+
+![Four-way classification, beam-width sensitivity and native detection forecast](results/long_bridge/moving_echo.png)
+
+**Controlled complex IQ.** Construct four paired continuations with the same measured ULMShare background and pre-event signal. The source stops abruptly, weakens coherently, weakens with randomized phase, or moves rapidly outside the central neighbourhood while remaining in the wider image. Translate an empirical point response. Evaluate 16 directions at five speeds up to 1.18 pixels per frame. Use an amplitude-weighted combination of the candidate IQ histories, together with their agreement with the initial phase trend. No true velocity enters inference.
+
+Train on mice 10–12 and test on nine recordings from eight other mice, averaging the two recordings of mouse 15 first. Each condition uses 384 paired scenes per recording, hence 13,824 labelled continuations. These are repeated measurements on eight animal backgrounds. The full classifier reaches 57.70% accuracy versus 53.14% at a fixed site and 45.02% with spatial magnitudes alone (25% chance). The paired gain over fixed sites is 4.56 percentage points, with an exploratory 95% bootstrap interval of 2.75 to 6.22 across mice. Its accuracy falls to 41.75% with weaker signals, phase noise and spatial jitter. For coherent versus randomized weakening alone, accuracy falls from 77.98% to 50.36% under independent whole-frame phase rotations.
+
+**Elevation.** A separate binary experiment contrasts abrupt loss with a source moving through a Gaussian elevational beam. Training at nominal width gives 80.16% accuracy at that width and 60.27% at half width. This depends on the assumed dynamics. For a separable receive gain g, a source at elevation z with scattering amplitude A gives the same field as an in-plane source with amplitude A times g(z). The paired simulation differs by less than 6e-14 in absolute IQ. A matched fade and elevation exit cannot be distinguished from this observation alone.
+
+**Native IQ.** A separate classifier uses eight observations to forecast the next central detection on 18,290 overlapping peak histories. Brier is 0.08783 for the fixed site, 0.08618 for spatial magnitudes and 0.08622 for spatial IQ. The complex-minus-magnitude difference is +0.00004 (paired 95% interval −0.00051 to +0.00065). Three recordings have detection prevalence above 99%. Excluding them gives 0.11445 for magnitudes and 0.11450 for complex IQ. Native data provide no reference cause of disappearance.
+
+### Reproduction
+
+Extract both [ULTRA-SR Synthetic Data v1.0.0 archives, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) under ../ultra-sr and reuse the [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) cache via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare). Use the CPU setup below with g++, FFmpeg, h5py and hdf5plugin.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_trajectory_regime.py
+python -m sbulm.proposal_study ../ultra-sr
+python -m sbulm.moving_echo ../mouse-cache
+python -m sbulm.elevational_exit ../mouse-cache
+python -m sbulm.trajectory_figures
+```
+
+[Proposal counts](results/long_bridge/propose_links.json) · [Persistence parameters and reliability bins](results/long_bridge/track_persistence.json) · [IQ confusion matrices](results/long_bridge/moving_echo.json) · [Paired contrasts](results/long_bridge/moving_contrasts.json) · [Elevation controls](results/long_bridge/elevational_exit.json)
+
 ## When should we revise a physical track?
 
 The adaptive rule improves 32-frame identity F1 over physical stitching in each block of ULTRA-SR movie one. On movie two it improves one-step F1 over the previous revision but loses 4.23 points at 32 frames. The probabilistic experiment below isolates persistence as a major limitation. A separate ULMShare test asks whether a missed detection indicates physical disappearance.
