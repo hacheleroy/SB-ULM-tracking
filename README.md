@@ -8,6 +8,84 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## When should we revise a physical track?
+
+The adaptive rule improves 32-frame identity F1 over physical stitching in each block of ULTRA-SR movie one. On movie two it improves one-step F1 over the previous revision but loses 4.23 points at 32 frames. The probabilistic experiment below isolates persistence as a major limitation. A separate ULMShare test asks whether a missed detection indicates physical disappearance.
+
+### 1. A learned decision on compatible links
+
+![Adaptive policy versus physical and revised tracks](results/long_bridge/adaptive_policy.png)
+
+Take the union of the physical and previously revised covers. Split each detection into an incoming and an outgoing vertex. Each side has degree at most two. The graph of conflicting links therefore consists of paths, isolated vertices and even cycles. On this support fit a conditional random field
+
+$$
+P(M\mid X)=Z(X)^{-1}\exp\left(\sum_{e\in M} \beta^\top x_e\right)
+$$
+
+over all partial matchings. Empty choices allow starts and stops. Features include proposal agreement, score margins, time gap, speed and velocity continuity in both covers. Exact sum-product on paths and conditioning on one bit per cycle give the normalizer and inclusion probabilities. Each 20-frame demonstration supplies projected next-detection targets within four frames. A missing true successor contributes no positive edge. The union contains 81.0% and 59.1% of such reference transitions on the two challenge movies. Omitted links have zero probability under this model.
+
+Decode by maximizing the sum of marginal probabilities minus a cost per selected edge. Tune the cost separately on each demo with F1 weights 0.2, 0.3 and 0.5 at lags 1, 4 and 8. The source-only control uses an intercept and two proposal flags. Test the same 500-frame synthetic movies, with pooled reference and predicted counts over the four earlier blocks. They have informed development. No test IDs enter fitting or decoding.
+
+| Method | 2.84 MHz F1 at 32 | At 64 | 7.24 MHz F1 at 32 | At 64 |
+|---|---:|---:|---:|---:|
+| Physical | 15.70% | 5.82% | 21.52% | 13.42% |
+| Previous revision | 13.15% | 4.93% | **33.90%** | **29.71%** |
+| Source flags only | 12.54% | 4.00% | 30.25% | 25.01% |
+| Adaptive, demo cost 0.025 / 0.50 | 16.47% | **7.51%** | 29.67% | 24.57% |
+| Zero cost sensitivity check | **16.72%** | 7.45% | 32.94% | 28.15% |
+
+At 32 frames, requiring identity at every visited detection gives 6.97% and 20.12% for the adaptive rule. The earlier masked-magnitude test reached 16.45% on movie one under a different timing protocol. The 16.47% result offers little evidence of a gain over that method. Timings here are incremental CPU seconds after both proposals and their features exist. They exclude candidate construction, scoring the observations and evaluating sampled paths.
+
+### 2. A discrete bridge between detections
+
+![Calibration on adaptive endpoint pairs and a sampled bridge](results/long_bridge/conditional_paths.png)
+
+Backward messages give exact conditional choices on the restricted graph. Sample 64 compatible covers per block. Given two anchors, retain the whole cover when its successor chain connects them. This is rejection sampling from the conditional discrete law. It can yield no accepted draws. At lag eight, 2,211 of 16,320 chosen pairs in movie one and 59,939 of 59,954 in movie two recur in at least two draws. Among them, zero and 348 have distinct sampled midpoint assignments, including skips. Panel C selects a pair in the first block of movie two maximizing the frequency of its second most common detected midpoint. Of 64 draws, 28 connect it, with paths split 26 to 2. The plot subtracts the endpoint chord and expresses depth in units of the matching radius. This selected illustration is not typical.
+
+For each pair proposed by the adaptive decoder, score the fraction of draws connecting it against equality of the two reference IDs. Unmatched detections count as incorrect. The raw law fragments long paths. Add a block-level latent variable that retains the entire adaptive cover with probability w and otherwise samples the matching law. Fit w by least squares on demonstration pairs at lags 1, 4, 8 and 16 using 256 draws, weighting horizons equally. The fitted values are 0.426 and 0.721. Integrate the mixture analytically given the sampled frequencies. A simple control uses smoothed demo precision, carrying the lag-16 value forward.
+
+| Brier on selected pairs at lag 32, lower is better | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|
+| Certain link | 0.3164 | 0.1471 |
+| Matching law | 0.6836 | 0.4426 |
+| Demo precision | **0.2349** | 0.1316 |
+| Persistent mixture | 0.2825 | **0.1210** |
+
+Mean confidence versus observed precision is 42.62% versus 68.36% on movie one and 80.35% versus 85.29% on movie two. The mixture changes uncertainty on the selected pairs. It leaves their identities unchanged. These results concern a restricted path-cover distribution and do not establish calibration for unseen links.
+
+### 3. Detection and local survival in measured IQ
+
+![Recovery of injected survival, first-miss error and native forecasts](results/long_bridge/capture_model.png)
+
+Estimate a three-state hidden Markov model at fixed sites. Bright and faint states share survival probability s. Conditional on survival a learned transition matrix governs visibility. Absence is absorbing in the main model. Regularized forward-backward EM learns s, visibility transitions and five-bin amplitude emissions. Injections on mice 10–11 anchor live emissions. Random sites estimate background. Compare a two-state model, an alternative allowing re-entry, and a first-order Markov predictor of observed amplitude.
+
+Fit on frames 1–48 of each recording. Evaluate 20 subsequent frames after enrollment at frames 49 and 73. Enroll spatial maxima above four times the tile's prefix median, then use the maximum magnitude within one pixel of the initial site. The local variant replaces only the background histogram using disjoint checkerboard tiles from the entire evaluation window. This is an offline adaptation. Native detection Brier scores one-step forecasts before seeing the target. First-miss presence uses smoothing over the full sequence. Average the two recordings of mouse 15 first, then give eight mice equal weight.
+
+| Regime | Injected survival | Fitted | True presence at first miss | Estimated with local background |
+|---|---:|---:|---:|---:|
+| Short | 80% | 84.64% | 47.05% | 70.97% |
+| Long | 96% | 96.21% | 83.95% | 88.96% |
+| Frequent fading | 96% | 96.24% | 90.38% | 93.71% |
+
+The three conditions reuse measured backgrounds and 9,071 enrolled stationary injections per condition. In the short regime, first-miss Brier falls from 0.4194 to 0.3117 after background adaptation. A constant 50% gives 0.25. Population survival recovery does not establish individual identifiability.
+
+Across 4,451 native site histories, detection Brier is 0.2442 with two states, 0.1393 with three, 0.1238 with local background and **0.1152 with the amplitude Markov control**. An absent source, motion outside the patch and a different bubble entering the patch cannot be distinguished reliably here. Native data provide no independent physical disappearance labels.
+
+### Reproduce the three studies
+
+Use the CPU environment below with g++, FFmpeg, h5py and hdf5plugin. Extract both [ULTRA-SR Synthetic Data v1.0.0 archives, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) under ../ultra-sr. Reuse [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare).
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_cover_chain.py
+python -m sbulm.policy_study ../ultra-sr
+python -m sbulm.bridge_example ../ultra-sr
+python -m sbulm.capture_model ../mouse-cache
+python -m sbulm.cover_figures
+```
+
+[Policy parameters, block counts and calibration bins](results/long_bridge/adaptive_policy.json) · [Conditional paths](results/long_bridge/bridge_example.json) · [Capture models and recording-level scores](results/long_bridge/capture_model.json)
+
 ## Can revising adjacent matches improve long-range identity?
 
 **On the second ULTRA-SR movie, global revision raises 32-frame identity F1 from 31.60% to 33.90%.** It costs 4.2 times as much decoder CPU time. Physical stitching still wins on the first movie. Two separate experiments test what we can learn from lifetime variation and complex ultrasound data.
