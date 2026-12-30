@@ -323,7 +323,7 @@ def history(frames, off, gate, r):
     return q
 
 
-def gaps(frames, off, gate, r):
+def gaps(frames, off, gate, r, shift=0):
     # Freeze all one-step decisions. Only score pairs between a free tail and
     # a free head. Interior velocities come from the segments themselves.
     q = history(frames, off, gate, r)
@@ -338,7 +338,9 @@ def gaps(frames, off, gate, r):
         a = np.arange(off[t], off[t + 1])
         a = a[q[a] < 0]
         for h in range(2, min(H + 1, len(frames) - t)):
-            b = np.arange(off[t + h], off[t + h + 1])
+            # Nonzero shifts supply temporal decoys for calibration only.
+            dest = (t + h + shift) % len(frames)
+            b = np.arange(off[dest], off[dest + 1])
             b = b[p[b] < 0]
             d, ix = cKDTree(x[b]).query(
                 x[a] + h * back[a], k=4, distance_upper_bound=1.0 * h

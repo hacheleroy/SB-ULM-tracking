@@ -39,9 +39,9 @@ def patches(frames, raw, grid, r):
     return np.vstack(result)
 
 
-def graph(frames, raw, grid, r, gate):
+def graph(frames, raw, grid, r, gate, shift=0):
     off = np.r_[0, np.cumsum(list(map(len, frames)))]
-    q, i, j, x = lr.gaps(frames, off, gate, r)
+    q, i, j, x = lr.gaps(frames, off, gate, r, shift)
     p = np.full(len(q), -1)
     p[q[q >= 0]] = np.flatnonzero(q >= 0)
     a = np.vstack(frames)

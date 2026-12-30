@@ -8,6 +8,73 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Does local phase memory help preserve identities?
+
+**A small gain on controlled crossings survives comparison with a simple phase cue.** The local IQ bridge reduces identity Brier score from 0.2362 to 0.2329. Adding an unsupervised correction of the matching scores brings it back to 0.2386. On native signals a simple phase cue ranks predictable fragments more effectively than the learned model.
+
+### 1. Infer a latent phase regime before a gap
+
+![Brier scores on injections and subsequent phase agreement along native peak chains](results/long_bridge/local_memory.png)
+
+Inject two or three moving sources into each of 128 measured background clips per movie. Each source independently keeps a linear phase trend with small jitter or redraws its phase at every frame. The regime lasts nine frames. Compare 25% and 75% persistence probabilities using paired geometry, backgrounds and random numbers. The four conditions give 4,608 scene evaluations over nine ULMShare movies, with repeated backgrounds. Use frames 1–48 for preprocessing and point response estimation and frames 69–88 for injections. Train on mice 10 and 11, validate on mouse 12 and test on mice 13–20, averaging the two movies of mouse 15 before averaging animals.
+
+Deblend the IQ jointly at noisy fragment locations. The probability of persistence comes from a logistic model of the first three coefficients, their phase increments, amplitude variability and deblending uncertainty. An optional label-shift update estimates the mixture proportion by EM from the other spatial fold. In the injection experiment, binary Brier scores are 0.2500 at constant probability one half, 0.1895 for a single phase-step cue, 0.1724 for the learned model and 0.1663 after adaptation. The latter helps at 25% and hurts at 75%. Its paired 95% interval for change versus the learned model spans −0.0246 to +0.0183.
+
+**Native check without injections.** Select 3,535 unambiguous chains of magnitude peaks lasting at least five frames in frames 49–96. Use the first three complex coefficients to extrapolate phase to frames four and five. Compare mean cosine agreement for the upper and lower confidence quartiles (filled and open markers). Their difference is 0.061 for learned confidence, 0.070 for amplitude, 0.085 for coherence magnitude and 0.185 for the real part of the mean unit phase increment. These are selected, visible chains with no independent identity labels.
+
+### 2. Estimate chance reconnections within each acquisition
+
+![Decoy calibration on two ULTRA-SR simulations, including choice score, link counts and long-range identity recovery](results/long_bridge/decoy_transfer.png)
+
+Reuse the frozen fragment network and demo cutoffs below. Generate decoys by shifting free heads by ±37 frames within each block, retaining the nominal lag in the features. Learn the score map on the other three blocks of the same movie. No challenge labels enter adaptation. In half-logit bins estimate the true fraction from the excess of observed counts over normalized decoy counts, with two pseudo-observations at the original probability. Pool adjacent violations to impose monotonicity and run the same exclusive matching inference.
+
+| ULTRA-SR, 2.84 / 7.24 MHz | Choice Brier ↓ | Expected links | Identity F1 at lag 32 |
+|---|---:|---:|---:|
+| Frozen | 0.231 / 0.116 | 537 / 22,066 | 14.30 / 20.54% |
+| Estimate null fraction from low scores | 0.251 / 0.139 | 1,942 / 36,331 | 16.78 / 18.69% |
+| Set null fraction to one | 0.230 / 0.089 | 1,324 / 19,870 | 16.34 / 18.98% |
+| Average frozen and full-null logits | 0.213 / 0.098 | 880 / 20,419 | 15.50 / 19.95% |
+
+The target counts are 1,131 / 4,261. The high-density movie remains badly overlinked. The second and third corrections were added after inspecting the first. Frequency, image conditions and density vary together. The previous neural cover still leads in the second movie at 31.60%.
+
+### 3. Condition a joint Schrödinger bridge on the complex field
+
+![Posterior position error and paired changes from the motion reference on injected crossings](results/long_bridge/field_transport.png)
+
+Supply three frames of noisy positions on each side of a three-frame gap and retain complex observations throughout. Enumerate all two or six endpoint permutations. Use two equiprobable antithetic configurations per side and four antithetic Brownian path samples per configuration pair and permutation. The motion reference combines endpoint velocities, displacement and Brownian fluctuations. We sum complex responses before scoring the field. The forecast blends phase extrapolations from both sides using each left fragment's persistence probability. Moment match the coefficient uncertainty with a diagonal covariance $V$. Integrating it gives a spatial covariance $bI+AVA^*$ for the PSF matrix $A$ with background and deblending variance $b$.
+
+Tilt the finite reference by a tempered complex Gaussian likelihood ratio. Let $K$ be its unnormalized mass summed over permutations and interior paths for each pair of configurations. The exact minimum-KL projection on **this sampled support** preserves conditional paths within each pair. Its two equal diagonal masses are
+
+$$
+\frac{1}{2}\,\mathrm{sigmoid}\!\left(\frac{1}{2}\log\frac{K_{00}K_{11}}{K_{01}K_{10}}\right).
+$$
+
+Each off-diagonal mass completes its row to one half. For the joint variant, use cross-fold shuffled heads, a known false fraction $1-1/K_{\rm src}$ for a complete assignment with $K_{\rm src}$ sources and a half correction on the edge logits. Validation on mouse 12 gives motion and field weights 1.182 and 0.070. With scalar uncertainty the chosen field weight is zero. Spatial covariance and the simple phase control are exploratory follow-ups.
+
+| Bridge variant | Exact permutation accuracy | Marginal Brier ↓ | Joint log loss ↓ | Position RMSE (px) ↓ |
+|---|---:|---:|---:|---:|
+| Motion | 78.64% | 0.2362 | 0.5040 | 0.3975 |
+| Constant memory | 78.83% | 0.2339 | 0.5000 | 0.3953 |
+| Phase step | 78.77% | 0.2338 | 0.4995 | 0.3951 |
+| Learned local memory | 78.93% | 0.2329 | 0.4982 | 0.3948 |
+| + estimated memory prior | 79.03% | 0.2329 | 0.4982 | 0.3947 |
+| + decoy correction (joint) | 78.61% | 0.2386 | 0.5283 | 0.3942 |
+| Joint with rotated forecast | 78.10% | 0.2416 | 0.5334 | 0.3951 |
+| Joint with eight new paths per pair and permutation | 78.61% | 0.2387 | 0.5299 | 0.3933 |
+
+Across eight mice the local bridge improves Brier score versus constant memory in eight and versus the phase step in seven. The paired change versus motion is −0.00336 with a descriptive 95% mouse bootstrap interval of [−0.0053, −0.0014] over 10,000 resamples. All identities here are injected. The finite bridge assumes known cardinality, supplied fragments and a single gap. It has yet to establish an identity gain on native trajectories.
+
+### Reproduction files
+
+[Full results](results/long_bridge/memory_transfer.json) · [Local memory](src/sbulm/local_memory.py) · [Decoy calibration](src/sbulm/decoy_transfer.py) · [Joint bridge](src/sbulm/field_transport.py) · [Runner](src/sbulm/memory_transfer.py)
+
+Use the CPU setup below with FFmpeg, h5py and hdf5plugin, the two extracted [ULTRA-SR Synthetic Data v1.0.0 archives, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) and the [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) cache via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare).
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.memory_transfer ../ultra-sr ../mouse-cache
+```
+
 ## Can confidence tell us when to reconnect a track?
 
 **At a fixed number of changed decisions, confidence beats shuffled choices in all eight ULTRA-SR blocks at a lag of 32 frames.** Each movie still has a stronger specialist. In a separate test on measured mouse IQ, learning near peaks improves prediction of injected coherent sources but gives inconsistent results on native echoes.
