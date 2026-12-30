@@ -8,6 +8,68 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## What does coherent superposition change?
+
+**A shared complex field reduced false links, with fewer recovered identities than the previous local bridge.** At the same false-link rate neither method led on both movies. On native clips a simple temporal interpolation predicted masked IQ much more accurately. The main unresolved issue is the temporal evolution of the measured field.
+
+![Correct and false links, destructive interference and masked native IQ prediction](results/long_bridge/complex_field.png)
+
+A and B average the two movies equally. C reports squared complex error divided by the energy of the observed frame in the evaluation region. A zero prediction scores one.
+
+### A generative law for complex IQ
+
+The previous simulator already added simultaneous echoes. The new inference model evaluates the superposition itself. For each frame stack all translated complex point responses in $H_t$, including the responses at unclaimed bright events. Given paths, durations and phase states, use independent proper complex Gaussian gains with mean $m_t$ and diagonal covariance $V_t$. Draw the complex field and integrate out the gains before scoring a configuration.
+
+$$
+Y_t=H_t a_t+\epsilon_t,\quad a_t\sim\mathcal{CN}(m_t,V_t),\quad
+Y_t\mid X,D,C\sim\mathcal{CN}(H_t m_t,\Sigma+H_t V_t H_t^*).
+$$
+
+The residual energy includes the cross terms between overlapping echoes. The coherent state anchors the gain mean to the last observed phasor. The incoherent state has zero mean and the same second moment. We match the moments of the earlier amplitude ranges and empirical phase increments. The Gaussian approximation permits amplitude variation between frames. The first 64 frames of mouse 10 estimate a stationary spatial background spectrum with a 0.1 variance floor added at every frequency. The point response and phase snippets use that movie's full 96 frames. We assume independent background frames in the likelihood, periodic 25 × 25 patches and bilinear translation. This is a beamformed IQ model.
+
+**Inference.** We retain the earlier motion prior, neural initial phase probabilities, transition matrix and exit hazard. A Gibbs update removes one source, projects its possible paths against all remaining emissions by rank-one covariance updates, and sums over phase histories and possible exit times. A bright event is present whether linked or newly born, so linking changes its gain law. We draw the assignment, motion path and duration jointly, then draw the phase history backwards. We average assignment probabilities over two chains of 15 warmup and 60 retained sweeps with five motion paths per edge. Every draw is exclusive. Finite conditional averages can slightly exceed unit column mass, so the final decision explicitly enforces exclusion.
+
+### Eight sources, varying phase
+
+We replay the same 512 switching scenes per movie used below. Trajectories, exits, variable gaps and identities are simulated on measured ULMShare backgrounds. The simulator uses continuous paths and each test movie's own point response. Inference uses only mouse 10 for fitted parameters. The candidate lists and source counts are supplied. Entries give mouse 11 / mouse 12. Correct links use true returns as denominator and false links use true non-returns. Brier scores sum over the ten possible source labels. The last column retrospectively retracts low-confidence links from the exclusive decision.
+
+| Model | Correct links ↑ | False links ↓ | Brier ↓ | Correct at 10% false links ↑ |
+|---|---:|---:|---:|---:|
+| Previous local bridge | 32.5 / 29.6% | 59.1 / 62.8% | .804 / .823 | 11.7 / 10.5% |
+| Direct IQ with pooled probes | 32.0 / 29.8% | 58.4 / 63.5% | .804 / .820 | 11.4 / 10.6% |
+| Isolated field updates | 23.4 / 18.8% | 51.1 / 52.5% | 1.014 / 1.190 | — |
+| Shared complex field | 28.8 / 26.1% | 43.1 / 46.7% | .833 / .943 | 13.4 / 9.1% |
+
+**Controls.** The isolated update retains an incoherent bright background but ignores other weak tracks and their phase information. With a common noise multiplier of 0.7 selected by assignment Brier on 192 five-source scenes from mouse 10, shared inference gained 5.4 [3.7, 7.1] and 7.4 [5.7, 9.0] points over isolated updates. Intervals use 2,000 paired scene bootstrap draws conditional on the two movies. An exploratory separate calibration on 128 eight-source scenes from mouse 10 chose multipliers 3.5 for isolated updates and 1.0 for the shared field. Correct links then reached 27.5 / 27.9% and 29.2 / 27.4% respectively. The advantage depends on noise calibration.
+
+**Sampling error.** Mean total variation between chain marginals was .165 / .211. Quadrupling the sweep count on the first 32 scenes changed the estimated marginals by .087 / .115 on average. These results do not establish convergence. The code checks the sampler on a two-source model against dense enumeration of all 14 assignments and their phase histories.
+
+### What can interference hide?
+
+With two known locations, matched amplitudes of 1.3 and opposite phases, a one-pixel lateral separation left only 6.1 / 5.7% of the sum of individual echo energies. For the four presence configurations on 2,048 balanced injections per condition, including the cross term reduced Brier from .633 / .677 to .511 / .559. At exact coincidence and opposite phase the pair cancels identically. The pair and the empty configuration then have the same observation law. This controlled test supplies the gains and positions and is distinct from tracking with unknown gains.
+
+### Can we predict a missing IQ frame?
+
+We withhold a full IQ frame from inference after preprocessing, retaining event times and positions. The residual predictor adds a scaled temporal interpolation of the neighboring fields after subtracting their fitted echoes. Its complex coefficient comes from mouse 10. This is a separate prediction diagnostic. It does not change the tracking likelihood.
+
+| Normalized squared error ↓ | Injected scenes | Native tracklets |
+|---|---:|---:|
+| Shared field alone | .936 / .955 | .983 / .999 |
+| Field with residual prediction | .895 / .739 | .413 / .325 |
+| Linear interpolation of IQ | 1.169 / .869 | .111 / .007 |
+
+Injected tests use frame three in 192 eight-source scenes per movie and a central 13 × 13 region. Native tests use frame two, a central 17 × 17 region and 11 / 38 overlapping windows with at least two nearby isolated envelope tracklets. Tracklet selection uses the full preprocessed acquisition, including the masked frame. Native echoes here are bright and temporally persistent. These data provide a conditional reconstruction check without independent identities or physical exit labels.
+
+[Python model and diagnostics](src/sbulm/complex_field.py) · [C++ sampler](src/sbulm/complex_field.cpp) · [Metrics and calibration grids](results/long_bridge/complex_field.json)
+
+Use the three IQ caches below, the existing latent coherence weights, PyTorch and a C++17 compiler. The model exposes `generate` for posterior-independent simulations given paths and states, `log_density` for complex Gaussian fields and `infer` for collapsed sampling.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.complex_field ../mouse-cache
+python -m unittest discover -s tests -p test_complex_field.py
+```
+
 ## Can a bridge infer motion, presence and changing phase coherence together?
 
 **A changing phase state improves identity recovery over a fixed state. A direct IQ network trained on the same scenes still matches the bridge.** The bridge also generates joint samples of first returns, exit times, spatial paths and phase histories. Its largest remaining calibration error concerns sources that never return during the clip.
