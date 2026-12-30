@@ -8,6 +8,56 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Does a continuous bridge improve identity recovery?
+
+**Guidance improves intermediate positions on nine ULMShare backgrounds. Identity recovery remains close to the five-path baseline.** In two independently labelled ULTRA-SR simulations, the gain depends on which detections are scored.
+
+![Position error, change in identity recovery and false links by ULMShare movie](results/long_bridge/continuous_bridge.png)
+
+### A conditional Schrödinger bridge for each possible return
+
+Keep the previous eight-source assignment model, measured backgrounds and injected identities. For a proposed link of duration $T$ from $a$ to $b$, prescribe endpoint distributions with means $a,b$ and covariance $s^2 I$ ($s=0.15$ pixel). Use Brownian motion starting at the first marginal with diffusion standard deviation $\sigma=0.48$ pixel per square root frame. Tilt this reference by a factor proportional to $\exp(\sum_{0<h<T} f_h(Y)^\top X_h)$. The forces depend on observations and the proposed pair. They are fixed before sampling.
+
+Minimizing path relative entropy under these two marginals preserves the tilted conditional path law given exact endpoints. Write $G(t,h)=\min(t,h)-th/T$. Gaussian tilting shifts the interpolated mean by $\sigma^2\sum_h G(t,h)f_h(Y)$ and leaves pinned covariance $\sigma^2 G$ per coordinate. Integrating the tilt contributes only separate endpoint terms and a constant to the log kernel. For fixed cross covariance a Gaussian maximizes entropy. The optimal isotropic cross covariance $cI$ solves $c/(s^4-c^2)=1/(T\sigma^2)$. The code adds the covariance of the random interpolant to the pinned covariance. It supports fresh draws at arbitrary times.
+
+A ridge regression on 1,024 scenes from mouse 10 learns the force from differences across the straight line at offsets of 0.5 and 1.25 pixels. Inputs include magnitude and signed, anchor-referenced components of centered IQ and the residual after background and bright-return estimation. The frozen neural heads integrate edge evidence using 16 antithetic draws. A subset recursion enforces exclusive assignments. The continuous law is conditional on each return. Global association is still discrete and its edge scores use numerical integration. No global multi-particle Schrödinger optimum is assumed. Censored proposals follow velocity plus diffusion.
+
+**A and B.** Use 256 paired scenes per movie. Given correct endpoint pairs, intermediate position RMSE falls from 0.6655 to 0.6541 pixel. Fitting guidance on centered features alone gives 0.6632, magnitudes alone 0.6596 and residual features alone 0.6542. The nominal 90% disks cover 92.0%. At a retrospectively matched 10% false-link rate among nonreturns, recovery among returns is 14.34% with the previous five paths, 14.13% with the continuous Brownian control and 13.96% with guidance. Mean Brier scores are 0.78527, 0.78465 and 0.78495. Treating the two acquisitions of mouse 15 as one animal, the guided minus five-path recovery difference is −0.53 percentage points (exploratory 95% interval −1.03 to +0.02, 10,000 animal resamples). The JSON also reports 64-draw checks on 19 and 20. These animals have been explored in earlier experiments.
+
+**C.** Fit background parameters on frames 1–48. Adapt a link penalty using 256 scenes on frames 49–72, then evaluate on 256 new scenes on frames 73–96 with separate phase donors. Fit the penalty by bringing the fraction of model nonreturn mass assigned a link as close as possible to 10%. No target labels enter this step. Compare with a fixed penalty of 0.31 from labelled mouse 11 and the same unlabelled criterion pooled across other animals.
+
+| Decision rule | False links | Mean absolute deviation from 10% | Correct returns |
+|---|---:|---:|---:|
+| Fixed | 7.57% | 2.55 pp | 11.63% |
+| Other mice | 10.04% | 1.73 pp | 13.93% |
+| Current movie | 9.97% | 1.24 pp | 13.96% |
+
+The adaptive rates range from 6.74% to 11.85%. This targets model risk and gives no per-movie guarantee. Most of the recovery gain over the fixed rule is also available with a pooled threshold.
+
+### Native ULTRA-SR videos with independent simulation tracks
+
+![Conditional localization error, association F1 and end-to-end F1 for both ULTRA-SR movies](results/long_bridge/ultra_bridge.png)
+
+The released videos provide grayscale magnitude. Refit the gradient force, detector, edge classifiers and penalties on the two 20-frame development clips, subsampled by two to match the challenge timing. Use the same Gaussian bridge in half-wavelength units. This tests the magnitude formulation. Complex IQ transfer remains open.
+
+Each 500-frame simulation contributes 124 intervals of four steps (80 ms), sharing endpoints. No injections or synthetic deletions are added. For each peak consider the 12 nearest final detections. Integrate standardized intermediate intensity under each Gaussian marginal by convolution. Score distance, endpoint amplitudes and intermediate mean and minimum with logistic regression and solve an exclusive assignment with a private stop. The Brownian control also uses intermediate intensity. Each control has its own demo fit. The no-shift control retains the guided classifier and penalty.
+
+**A.** Supply correctly matched detected endpoints only for the localization diagnostic. Guidance lowers RMSE from 251.2 to 227.9 µm and from 177.9 to 166.8 µm at 2.84 and 7.24 MHz. A cyclic 37-frame offset removes the gain. Nominal 90% coverage reaches only 81.7% and 75.0%.
+
+**B and C.** Freeze associations before matching peaks to the supplied trajectories. Panel B scores links between true-positive peaks, with 4,744 and 37,316 eligible pairs. At 7.24 MHz, guided F1 gains 3.43 points over Brownian (95% interval 3.06 to 3.80). Panel C counts every predicted link and every reference pair present at both endpoints. The gain shrinks to 0.024 points (−0.25 to +0.30). At 2.84 MHz both intervals include zero. These exploratory intervals use 5,000 paired resamples of 31 blocks of four intervals within each movie. They do not measure variability across acquisitions. These are gap-specific metrics outside the official challenge ranking.
+
+**Unlabelled transfer stress test.** The magnitude classifier has no calibrated nonreturn posterior. Separately tune a fixed penalty for end-to-end F1 on development videos. Estimate a change in candidate match prevalence by fitting a mixture of development score histograms to the first 24 unlabelled challenge intervals. Shift log odds, skip one interval, then score the last 99. Guided F1 falls from 31.72% to 22.75% and from 35.40% to 29.10%. This correction rejects too many true links. Keep the fixed rule as the default on these videos.
+
+[Metrics, coefficients, uncertainty intervals and controls](results/long_bridge/continuous_bridge.json) · [Continuous paths and threshold fit](src/sbulm/continuous_bridge.py) · [ULTRA-SR evaluation](src/sbulm/ultra_bridge.py)
+
+Use the CPU setup below with FFmpeg, g++, h5py and hdf5plugin. Extract test_data.zip and challenge_data.zip from [ULTRA-SR Synthetic Data v1.0.0, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) into ../ultra-sr. The runner reuses the frozen weights and caches [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare).
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests
+python -m sbulm.continuous_bridge ../mouse-cache ../ultra-sr
+```
+
 ## What can residual IQ tell us about identity?
 
 **A bridge conditioned on residual IQ reduces association Brier score on nine of nine ULMShare movies.** Among returning sources, mean correct recovery increases from 12.06% to 14.34% at a retrospectively matched 10% false-link rate. The identities are simulated. We also withhold native IQ frames in a separate test.
