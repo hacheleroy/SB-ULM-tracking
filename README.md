@@ -8,6 +8,65 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Does better IQ prediction improve tracking?
+
+**Estimating a local background level helped predict missing IQ. The extra temporal covariance did not improve association probabilities in a controlled two-source pilot.** The field prediction test uses measured data throughout. The association test uses simulated trajectories with measured backgrounds and gain traces.
+
+![Native frame prediction, prediction of complex gains at moving peaks and assignment Brier scores for two injected tracks](results/long_bridge/temporal_field.png)
+
+A compares missing frames with linear interpolation and the next frame with persistence. B uses the observed displacement. C uses the longer runs of the bridge sampler. The dashed line marks equal assignment probabilities.
+
+### A chronological test on ULMShare
+
+Fit three spatial clutter modes, a depth normalization and a background covariance on the first 48 frames of each movie. Apply the fixed spatial projection to individual frames of the second half. Each of the 64 non-overlapping 25 × 25 tiles yields eight disjoint six-frame clips, for 512 clips per mouse. No peak selection enters this test. Tiles and adjacent clips can be dependent. The target is residual complex IQ after filtering, which can still contain bubbles.
+
+We estimate a six-by-six complex temporal covariance for each spatial Fourier frequency. Biased lag products give a positive semidefinite Toeplitz estimate, regularized by .01 on the diagonal. Within each clip we allow a separate unknown constant complex level per frequency. Given observed covariance $K$ and cross-covariance row $c$ with the missing frame, the prediction weights are
+
+$$
+w=cK^{-1}+(1-cK^{-1}\mathbf{1})\frac{\mathbf{1}^* K^{-1}}{\mathbf{1}^* K^{-1}\mathbf{1}}.
+$$
+
+They sum to one. This restriction was introduced after seeing poor transfer of a zero-mean model. The two test movies have also appeared in earlier analyses. This is exploratory validation.
+
+| Normalized squared error, mouse 11 / mouse 12 ↓ | Missing frame 3 | Missing frames 3 and 4 | Predict frame 6 |
+|---|---:|---:|---:|
+| Linear interpolation or last value | .1940 / .0220 | .2022 / .0418 | .2392 / .0322 |
+| Mean of available frames | .1716 / .0340 | .1771 / .0405 | .1993 / .0911 |
+| Covariance, zero mean | .2384 / .0447 | .2648 / .0447 | .5421 / .3253 |
+| Common temporal kernel and unknown level | .1677 / .0213 | .1750 / .0395 | .1847 / .0348 |
+| Frequency-specific covariance and unknown level | .1666 / .0203 | .1741 / .0391 | .1797 / .0308 |
+
+Errors sum over pixels and clips before division by total target energy. On the single-frame test the last model improved over interpolation in 62 / 51 of 64 tiles. The reduction in total error was 14.1 / 7.8% relative to interpolation and 2.9 / 40.2% relative to averaging. Without acquisition-specific covariance fitting, a kernel transferred from mouse 10 with the same unknown-level treatment gave .1676 / .0259. Separate acquisition calibration matters.
+
+### Motion-dependent continuous complex gains
+
+We fit $a_t=\rho(\Delta x_t)a_{t-1}+\sqrt{1-|\rho|^2}\,\eta_t$ with unit circular complex Gaussian innovations. The modulus of $\rho$ decays exponentially with squared displacement, and its phase is affine in axial and lateral displacement. We fit the conditional mean by least squares on envelope-selected peak pairs from mouse 10. The innovation law is a modelling choice. This auxiliary diagnostic retains the previous full-movie filtering to reuse the native peak tracks.
+
+On 229 / 601 moving peak pairs from mice 11 and 12, normalized one-step squared error fell from .173 / .253 for constant persistence to .161 / .220 with displacement. The next peak position is given here, so this measures conditional gain prediction. It does not establish prospective tracking performance.
+
+### A corrected continuous bridge
+
+To isolate association uncertainty we assume two sources survive six frames, with known starts, anchor phases and an unordered pair of endpoints. Each assignment has prior probability one half. Draw continuous Gaussian bridge residuals with step scale .48 pixels. We inject measured complex traces rescaled to their initial values with independent random anchor phases, scaled by 1.3 inside the gap and 5 at return. Their increments are independent of simulated motion. Each mouse supplies 192 distinct background clips and a pool of 100 / 296 overlapping seven-frame snippets sampled with replacement. Donors can overlap the backgrounds. The renderer uses the respective movie's point response, while inference uses the mouse-10 template.
+
+The shared-field likelihood integrates out all complex gains by Gaussian elimination. For each frequency we eliminate the unknown background level by projecting the temporal precision off the constant mode. A preconditioned Crank–Nicolson proposal preserves the Gaussian path prior, with a Metropolis acceptance step using the integrated likelihood ratio. We update the endpoint permutation by its two exact conditional probabilities and draw continuous complex gains from their conditional Gaussian law. The Metropolis step corrects proposal bias under this model. Finite-chain error remains.
+
+| Motion-dependent bridge, longer runs | Correct assignment ↑ | Brier ↓ | Interior position RMSE (pixels) ↓ | Gain NMSE ↓ |
+|---|---:|---:|---:|---:|
+| Unknown level, temporally independent noise | 77.6 / 81.8% | .152 / .136 | .869 / .837 | .278 / .334 |
+| Unknown level, temporal covariance | 77.6 / 79.2% | .169 / .146 | .878 / .849 | .280 / .386 |
+
+Both models retain spatial covariance. Two chains used 96 warmup and 224 retained steps each, four times the original budget. Mean absolute differences between chain probabilities were .038 / .057 without temporal correlation and .060 / .096 with it. For the latter minus the former, Brier differences were +.0166 [.0072, .0262] and +.0100 [−.0146, .0352] using 2,000 paired scene bootstrap draws conditional on the donor pools. The shorter runs also compare fixed persistence, zero-mean and temporally independent models. No comparison to the eight-source variable-return benchmark is implied. Exit times and native identities remain unvalidated.
+
+[Model and sampler](src/sbulm/temporal_field.py) · [Parameters, tile errors, coverage, posterior diagnostics and controls](results/long_bridge/temporal_field.json)
+
+Use the three IQ caches described below, PyTorch and the previous latent bridge weights.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.temporal_field ../mouse-cache
+python -m unittest discover -s tests -p test_temporal_field.py
+```
+
 ## What does coherent superposition change?
 
 **A shared complex field reduced false links, with fewer recovered identities than the previous local bridge.** At the same false-link rate neither method led on both movies. On native clips a simple temporal interpolation predicted masked IQ much more accurately. The main unresolved issue is the temporal evolution of the measured field.
