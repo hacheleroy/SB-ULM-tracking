@@ -8,6 +8,74 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can revising adjacent matches improve long-range identity?
+
+**On the second ULTRA-SR movie, global revision raises 32-frame identity F1 from 31.60% to 33.90%.** It costs 4.2 times as much decoder CPU time. Physical stitching still wins on the first movie. Two separate experiments test what we can learn from lifetime variation and complex ultrasound data.
+
+### 1. Generating births and disappearances
+
+![Inferred lifetime mixture and mean span for injected sources, with an unlabelled native control](results/long_bridge/renewal_lifetimes.png)
+
+A source has a birth frame B, a last physical frame D inside the 48-frame window and a sequence of visible three-frame fragments. The last visible fragment can end before D. Learn two empirical laws for (B,D) and a renewal table for the next gap or stop given the remaining lifetime. Forward recursion sums over unobserved end times. For each acquisition, estimate the short-lived fraction on a flat 101-point grid using a multinomial composite likelihood for the histogram of fragment starts. Predict the other spatial checkerboard half, then reverse the split. Both density replicas of a tile stay together. Use the change from the 50/50 model in log odds of a continuation versus a stop and new birth as a local score correction. This approximation does not propagate the entire lifetime posterior through the matching.
+
+Learn on 1,536 injection scenes on ULMShare backgrounds from mice 10–11. Mouse 12 selects the common score scale, offset and renewal weight. Evaluate four or eight injected sources per tile in 1,152 scenes per condition, with 32 perturbed assignments each. Average the two recordings of mouse 15 before giving each of eight mice equal weight. Identities and lifetimes belong to injected sources.
+
+| Short-lived probability | Inferred | True mean span (frames) | Predicted |
+|---:|---:|---:|---:|
+| 0% | 16.4% | 31.50 | 29.50 |
+| 25% | 25.6% | 28.35 | 28.35 |
+| 50% | 46.5% | 25.33 | 25.72 |
+| 75% | 62.3% | 22.29 | 23.75 |
+| 100% | 81.7% | 19.11 | 21.32 |
+
+Mean absolute error for the held-out half's **mean** span falls from 3.75 to 1.72 frames. Relative to the same network with fixed mixture, the cover score falls by 0.00493, two-step Brier by 0.00594 and path-count MAE by 0.071. Conditional link log loss rises by 0.00390 nats. Better counts do not guarantee better ranking.
+
+**Native diagnostic.** In frames 49–96, use peaks with a nearby peak in each of the next two frames. These triples can overlap, unlike injected fragments. The estimate saturates at 99.87% short. Held-out start-time log loss is 3.930 nats versus 3.971 with fixed mixture and **3.829 with uniform timing**. We cannot interpret this estimate as a native lifetime measurement.
+
+### 2. Which adjacent links should remain fixed?
+
+![Identity F1 versus lag on each synthetic challenge movie and paired block results](results/long_bridge/adjacent_revision.png)
+
+Use the existing detections on both 500-frame synthetic ULTRA-SR movies. Form a sparse graph of candidate successors at lags 1–4, retaining previous physical links. Solve a neural path cover, then rescore the entire graph using clipped neural scores, agreement with physical stitching and velocity continuity from the first pass. Allow stops and enforce unique predecessors and successors. Select among 144 settings per movie using the even and odd subsequences of the 20-frame demo at lags 1, 4 and 8. The locked control forces all previous physical one-step links in the same final optimization. Challenge identities are used for scoring. These movies have been studied repeatedly.
+
+| Endpoint F1 at 32 frames | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|
+| Physical stitching | **15.70%** | 21.52% |
+| Neural cover | 0.59% | 31.60% |
+| Adjacent links locked | 14.96% | 21.41% |
+| Global revision | 13.15% | **33.90%** |
+
+Pool correct, predicted and reference pairs across blocks of 128, 128, 128 and 116 frames, including missed detections in the reference. On movie two, revision changes 78,047 of 236,606 physical one-step links and improves 32-frame F1 over the neural cover in all four blocks. At lag 64 the gain is 26.74% to 29.71%. At lag one F1 falls from 46.87% to 46.18%. Requiring all visited detections to preserve identity at lag 32 gives 20.82% to 21.45%, allowing skips. Splitting the same movie into two 250-frame blocks gives 31.33% to 33.60% at lag 32. Removing physical agreement gives 29.25% and removing velocity gives 30.63%. This is a sensitivity check on the same frames.
+
+Median summed decoder CPU time over three runs on pre-scored graphs was 6.83 vs 14.17 ms on movie one and 219.87 vs 926.47 ms on movie two (neural vs revision, including the first solve). Detection, training and graph preparation are excluded. This is not an equal-time win.
+
+### 3. Do complex innovations distinguish competing trajectories?
+
+![Conditional log loss and paired differences against endpoints and shuffled evidence](results/long_bridge/contrastive_echo.png)
+
+Fit a complex two-sided temporal predictor on the first 48 native frames. Subtract fitted visible sources from the injection scenes. At every missing instant, compare matched-filter responses along the candidate interpolant and four paths displaced by two pixels. Use magnitudes and phase projections of residuals and innovations. Fit a conditional likelihood ratio on mouse 12 relative to frozen endpoint scores, centring the correction to preserve each tail's total outgoing mass before global scaling. Score true continuations with at least two alternatives. This conditional task excludes stops and does not estimate the full field density.
+
+| Evidence over five lifetime mixtures | Conditional log loss (nats, lower is better) |
+|---|---:|
+| Recalibrated endpoints | **0.37559** |
+| Add innovations | 0.37698 |
+| Add innovations and residual | 0.37722 |
+| Shuffle both within scene and gap duration | 0.38240 |
+
+The correction beats shuffled evidence on all eight backgrounds. Its mean difference from recalibrated endpoints is +0.00163 nats (exploratory paired 95% bootstrap interval −0.00024 to +0.00410). Refitting the whole network with these features also increases loss by 0.01081 nats relative to its endpoint counterpart. Keep the endpoint control. The two extra tests S and R switch or randomize phase. Error bars resample mice. ULTRA-SR supplies magnitude movies, so this IQ result is restricted to controlled injections.
+
+### Reproduction and data
+
+Use the CPU setup below with g++, FFmpeg, h5py and hdf5plugin. Extract both [ULTRA-SR Synthetic Data v1.0.0 archives, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) under ../ultra-sr. Reuse [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare).
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_renewal.py
+python -m sbulm.renewal_study ../mouse-cache ../ultra-sr
+```
+
+[Per-recording results and paired contrasts](results/long_bridge/renewal_study.json) · [Learned parameters](results/long_bridge/renewal_models.json) · [Demo search, raw counts and CPU timings](results/long_bridge/adjacent_revision.json)
+
 ## Which tracking gains survive a change in bubble lifetime?
 
 **The global assignment law estimates path counts accurately when bubble lifetimes follow the training simulator. Shortening the lifetimes exposes a strong prior.** On ULTRA-SR, adding masked magnitude evidence improves reconnection on the first movie. The second movie still favours a tracker that can revise adjacent matches.

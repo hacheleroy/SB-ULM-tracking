@@ -35,7 +35,7 @@ def phase_pool(root, code):
     return [unit(a[1:] * a[:-1].conj()) for a in nd.chains((data, template))]
 
 
-def simulate(field, psf, pool, k, seed, mode="faint"):
+def simulate(field, psf, pool, k, seed, mode="faint", short_fraction=None):
     rng = np.random.default_rng(seed)
     t = np.arange(T)
     # Sources enter and leave at different times. Their closest approaches
@@ -45,6 +45,13 @@ def simulate(field, psf, pool, k, seed, mode="faint"):
     if mode in ("turnover", "turnover_random"):
         birth = rng.integers(0, 30, k)
         end = np.minimum(T - 1, birth + rng.integers(9, 29, k))
+    if short_fraction is not None:
+        if not 0 <= short_fraction <= 1:
+            raise ValueError("Invalid short-lifetime probability")
+        change = rng.random(k) < short_fraction
+        later = rng.integers(0, 30, k)
+        birth = np.where(change, later, birth)
+        end = np.where(change, np.minimum(T - 1, later + rng.integers(9, 29, k)), end)
     v = rng.uniform(-0.18, 0.18, (k, 2))
     origin = rng.normal(0, 1.15, (k, 2))
     u = t[:, None, None] - 23
@@ -118,7 +125,7 @@ def simulate(field, psf, pool, k, seed, mode="faint"):
         ix = np.flatnonzero(src == j)
         y[ix[:-1]] = ix[1:]
     return Movie(start, loc, coef, error, residual, psf), dict(
-        next=y, ids=src, count=alive.sum(1), pos=pos
+        next=y, ids=src, count=alive.sum(1), pos=pos, birth=birth, end=end
     )
 
 
