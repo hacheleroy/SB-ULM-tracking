@@ -8,6 +8,58 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can masked images tell us which extra detections to keep?
+
+**Weak peaks help in one of the two ULTRA-SR simulations.** On the 2.84 MHz movie, admitting weak peaks raises four-step link F1 from 33.52% to 37.68% with the same mixture classifier and threshold. Allowing extrapolated endpoints as well lowers it to 36.94%. On the 7.24 MHz movie, masked-frame tuning suppresses every extra link. A separately tuned classifier restricted to the original detector reaches 37.40% there.
+
+![End-to-end link F1 before and after masked-frame tuning, with extra links split by origin](results/long_bridge/masked_gap.png)
+
+### A joint decision over detections and links
+
+We hide the central frame of each 80 ms interval. All methods see only frames 0, 1, 3 and 4. The candidate set includes the original detector peaks, weaker maxima down to one local standard deviation, and new endpoints extrapolated from reciprocal matches between frames 1 and 3. Projection requires a displacement below four half-wavelengths and an endpoint farther than 0.8 half-wavelength from any existing peak. Each original peak keeps its 12 nearest original candidates and may reach five additional ones. An added source can reach five candidates.
+
+A logistic model combines endpoint evidence, intermediate amplitudes, motion, origin of the proposal and local support. For each link subtract a common penalty and an additional penalty if either endpoint is new. Maximize the sum under one-to-one constraints with a private null action. Only selected endpoints survive. This infers a variable number of linked pairs per interval. It does not model the lifetime of every isolated bubble across the movie.
+
+### Can the bridge represent distinct routes?
+
+A small neural network predicts a categorical distribution over three continuous Gaussian bridges from endpoint displacement, intensity patches in the two visible interior frames, endpoint features and the previous force field evaluated with the centre masked. For each component it predicts three two-dimensional offsets from linear motion and a scalar diffusion scale. Sample one component for the whole trajectory. Interpolate the offsets linearly with zero endpoint offsets and add a pinned Brownian fluctuation with covariance $s_k^2(\min(t,u)-tu/4)I$. Fit by joint six-dimensional negative log likelihood on development tracks. The one-component control uses the same inputs and hidden width. Each classifier uses intensities averaged over route means and a dispersion feature. The learned mixture defines a conditional generative bridge without a claim of global entropy optimality.
+
+![Coverage of predicted midpoint disks and joint three-frame negative log likelihood](results/long_bridge/mixture_gap.png)
+
+Position diagnostics condition on correct original endpoint pairs inside the neighbour graph with three labelled interior positions (3,780 and 19,115 pairs). Scores use half-wavelength units. Among pairs with a second true bubble within one half-wavelength at the hidden frame (106 and 1,798 cases), midpoint RMSE is 307 / 89 µm for linear interpolation, 293 / 83 µm for one Gaussian and 284 / 83 µm for the mixture. Proximity does not establish an identity crossing.
+
+**Uncertainty.** For each disk centred on the predicted mean, integrate the mixture using the noncentral chi-square CDF. Nominal 90% disks cover only 62.1 / 62.3% for the learned mixture. A diagnostic 50:50 mixture with the earlier Brownian reference gives 81.4 / 86.3%. Joint path log loss falls from 19.54 / 11.84 to 4.10 / 4.36 nats. Blending the single Gaussian with Brownian motion gives 4.72 / 4.23. This fallback was examined after observing overconfidence and is excluded from the tracking scores. A projected density valley separates two components on 64.9 / 1.6% of conditional pairs. Separated modes alone do not validate posterior probabilities.
+
+### Calibration by predicting the missing frame
+
+Use only the 20-frame development demos for supervised fitting, subsampling by two. In each challenge movie take 24 consecutive intervals for unlabelled calibration, leave one as a guard, and freeze decisions for the remaining 99. No identity labels enter the target fit. Render the route means into a magnitude image with mixture weights, endpoint amplitudes and a Gaussian blur of 0.85 half-wavelength. Fit an intercept, a temporal interpolation coefficient and a nonnegative rendering coefficient. Select link penalties by four-fold blocked validation of mean squared error on the standardized hidden frame sampled every other pixel, excluding adjacent intervals. This calibrates a decision rule. It does not calibrate posterior coverage directly.
+
+| Model or ablation | 2.84 MHz F1 | 7.24 MHz F1 |
+|---|---:|---:|
+| Fixed, original peaks | 33.32% | 37.11% |
+| Fixed, expanded proposals without learned path features | 31.20% | 30.79% |
+| Fixed, three-component bridge | 31.48% | 30.69% |
+| Initial masked grid, three components | 36.17% | 36.16% |
+| Wider grid, original peaks | 33.87% | **37.40%** |
+| Wider grid, one component | 37.61% | 36.10% |
+| Wider grid, three components | 36.94% | 36.16% |
+| Same mixture score and penalties, original peaks only | 33.52% | 36.16% |
+| Same mixture score and penalties, weak peaks allowed | **37.68%** | 36.16% |
+
+The initial offsets span −2 to +2 in unit steps with extra penalties 0, 2, 5 or 12. Masked MSE changes from .3673 to .3629 and .7889 to .7815 relative to the fixed mixture. The first movie selected a boundary. We then extended offsets to −4 through +3 for all controls. The mixture selects (−4, 2) and (0, 12), again reaching boundaries. Panel C counts correct links among all added links under this expanded rule. The wider search and ablations are exploratory. These two movies have informed previous model choices.
+
+**Scoring.** Match emitted endpoints to reference locations one-to-one within half a wavelength. Count every predicted link and every reference identity shared by both endpoints, including detector misses (13,903 / 49,328 reference links). This differs from earlier matched-peak metrics and from official challenge scoring. Repeating the exclusive assignment after enabling weak peaks alone adds 4.15 F1 points [3.40, 4.96] at 2.84 MHz. Adding extrapolation costs 0.74 points [0.52, 0.98]. Intervals use 5,000 paired resamples of 11 blocks of nine intervals. They describe within-movie variation. The videos contain simulated magnitudes with independent reference tracks. No complex IQ or experimental identity labels are available in this test.
+
+[Interval counts, calibration and controls](results/long_bridge/masked_gap.json) · [Proposal generation](src/sbulm/joint_gap.py) · [Path distribution](src/sbulm/mixture_gap.py) · [Masked validation](src/sbulm/masked_gap.py)
+
+Extract both archives from [ULTRA-SR Synthetic Data v1.0.0, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) under ../ultra-sr. Use FFmpeg and the CPU setup below. The runner reuses detector and force coefficients in continuous_bridge.json and fits the remaining models from scratch.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests
+python -m sbulm.masked_gap ../ultra-sr
+```
+
 ## Does a continuous bridge improve identity recovery?
 
 **Guidance improves intermediate positions on nine ULMShare backgrounds. Identity recovery remains close to the five-path baseline.** In two independently labelled ULTRA-SR simulations, the gain depends on which detections are scored.
