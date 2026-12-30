@@ -8,6 +8,69 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a missed bubble be distinguished from an exit?
+
+**Return times alone cannot identify physical presence in this model.** Two different latent chains below give the same distribution of every future detection sequence starting at a detection. On ULTRA-SR, learning a stronger motion score helps rank reappearances. Adding a hidden presence state gives no consistent advantage over directly learning the time to the next detection.
+
+![Presence after consecutive misses, rank-one identity recovery and average precision on the two ULTRA-SR simulations](results/long_bridge/visibility.png)
+
+### Four states and a test of identifiability
+
+A reference bubble may be detected (D), missed once (M1), missed at least twice (M2+), or absent (A). From any present state, it stays in the reference set with probability s and is detected given presence with probability p. Its transition probabilities are sp to D, s(1−p) to the next miss state, and 1−s to A. We pool consecutive misses after the second. Absence is absorbing within a track. It means leaving the reference set and does not establish bubble destruction.
+
+On each development movie, fit the two probabilities separately from annotated positions and peak matches on even and odd frames. Begin each risk set at a detection, censor at the sequence boundary, and smooth each Bernoulli count with a Beta(½,½) prior. The probability of detecting a still-present bubble after 0, 1 or ≥2 consecutive misses is .770, .432, .167 at 2.84 MHz and .914, .408, .282 at 7.24 MHz.
+
+**Why timing is insufficient.** Write the first-return probabilities as
+
+$$
+q_1=d,\qquad q_2=a,\qquad q_g=b\rho^{g-3}\quad(g\ge3).
+$$
+
+For any feasible first-miss probability $m$ between $a+b/(1-\rho)$ and $1-d$, the following matrix in state order D, M1, M2+, A has this law.
+
+$$
+T(m)=\begin{pmatrix}
+d&m&0&1-d-m\\
+a/m&0&1-a/m&0\\
+b/(m-a)&0&\rho&1-\rho-b/(m-a)\\
+0&0&0&1
+\end{pmatrix}.
+$$
+
+Multiplying successive transitions to the first return eliminates $m$. Every detection resets the chain to D. The two endpoints therefore agree on detection timing, including the probability of never returning. Yet the probability of presence after one miss is $m/(1-d)$. At 2.84 MHz it ranges from 79.2% to 100% in this family. The numerical check over 64 lags disagrees by less than 2e−16. This argument concerns binary detection histories under the stated assumptions. Reference positions provide extra information during fitting.
+
+### Transfer to first returns
+
+We evaluate 50 non-overlapping ten-frame clips per movie. Start at every correctly localized source with four future frames in its clip. A positive event is the first detection of the same ID after one to three consecutive misses. All peaks participate in tracking before scoring. Across 18,196 / 120,456 sources, there are 2,641 / 14,317 such events. In each cell, **2.84 MHz comes first and 7.24 MHz second**.
+
+| Method | Correct first choice on true returns ↑ | Average precision ↑ | Identity Brier at 160 ms ↓ |
+|---|---:|---:|---:|
+| Fixed +6 | 41.0 / 20.8% | .101 / .019 | .418 / .514 |
+| Adaptive | 42.7 / 22.1% | .104 / .016 | .559 / .428 |
+| New motion score, at most one miss | 53.2 / 35.2% | .088 / .083 | .755 / .447 |
+| Direct return hazard | 57.9 / 35.5% | .096 / .072 | .750 / .432 |
+| Hidden presence | 59.0 / 35.2% | .092 / .071 | .753 / .433 |
+
+The first choice is the highest-mass **gap** edge, ignoring adjacent links and the stop option. It must recover both the correct frame and the correct destination. Average precision ranks at most one gap proposal per source by its unconditional BP edge mass, counting adjacent returns and nonreturns as negatives. At a .5 threshold the hidden model makes zero gap calls at low frequency and 1,967 at high frequency, of which 659 are correct. A good ranking can still give poor decisions. The last column repeats the previous full-field metric, including clutter and no-match outcomes.
+
+**Controls.** The new variants share a symmetric candidate graph (union of the ten nearest in each direction within 1.5 mm per step), capped at four steps. Fit a shared motion score by row and column conditional likelihood on the demos using displacement, brightness, intensity similarity, crowding and motion support outside each gap. Add log odds of the first-return lag against no detection through four steps, truncating available edges at clip boundaries. Direct fits the discrete first-return hazard on observed IDs. Hidden integrates the miss states. The one-miss control removes longer edges from Hidden without changing the others. The two older methods use their original scores and gates. Full-field predictions use 50 matching BP iterations and approximate path products.
+
+**Sampled paths.** On the same 40 dense tiles with frozen trajectory proposals, four MH sweeps and learned controls, normalized identity error at lag ≥8 is .997 / .813 for Hidden, .997 / .817 for Direct and .847 / .881 for Adaptive. Dropping the dominant high-frequency tile leaves .948 for both Hidden and Direct. No consistent gain can be assigned to latent-state supervision.
+
+### Where uncertainty breaks down
+
+After eight consecutive misses the hidden model predicts 41.8 / 41.4% presence. Reference positions give 924 of 2,056 (44.9%) and 788 of 7,444 (10.6%). This diagnostic conditions on an uninterrupted run of misses, a different event from missing the endpoint alone in the preceding experiment.
+
+The small-clip sampler can draw joint hidden positions between linked peaks using a Brownian bridge with spatial covariance estimated from 46 / 296 missed development positions. Given the correct endpoints, nominal 90% ellipses cover only 56.3 / 47.8% of single missed positions in the final movies. This conditional diagnostic excludes identity mistakes. Both simulations have been inspected before. Independent sequences and a separate observation of presence, such as a calibrated IQ measurement during a miss, would test whether the states can actually be distinguished.
+
+[State counts, exact-law controls, per-block scores, sampled paths and spatial coverage](results/long_bridge/visibility.json). Reuse the [ULTRA-SR data](https://doi.org/10.5281/zenodo.7271766), previous results and CPU environment below.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m sbulm.visibility ../ultra-sr
+python -m unittest discover -s tests -p test_visibility.py
+```
+
 ## Learning when to continue a track
 
 **A learned continuation prior improves 160 ms identity prediction over the original model in both ULTRA-SR simulations.** The strong fixed +6 offset from the exploratory sweep below still wins at 2.84 MHz. At 7.24 MHz, the adaptive prior beats +6 on all ten temporal blocks. A single learned intercept captures most of the Brier score improvement there.
