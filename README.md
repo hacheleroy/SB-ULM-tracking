@@ -8,6 +8,73 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can confidence tell us when to reconnect a track?
+
+**At a fixed number of changed decisions, confidence beats shuffled choices in all eight ULTRA-SR blocks at a lag of 32 frames.** Each movie still has a stronger specialist. In a separate test on measured mouse IQ, learning near peaks improves prediction of injected coherent sources but gives inconsistent results on native echoes.
+
+![Fragment choice Brier score and end-to-end identity F1 against lag on both movies](results/long_bridge/fragment_law.png)
+
+### 1. A distribution over fragment assignments
+
+Keep the velocity filter's adjacent matches and the previous list of candidate reconnections across 2–4 frames. Score open tails against free heads using velocity, acceleration where observed, amplitude and correlation of mean-centred 5 × 5 magnitude patches sampled one half-wavelength apart. The final feature group also includes two intensity summaries. ULTRA-SR supplies magnitude images here. We evaluate complex phase separately below.
+
+Train three small networks on the two subsampled demonstrations pooled across movies (11 + 85 true candidate edges). Average their logits. The training loss averages row and column categorical log losses with a private stop option. At inference, give a partial matching $M$ mass proportional to $\exp(\sum_{e\in M}s_e)$ and impose exclusivity. Use 30 rounds of belief propagation for approximate marginals. Score every tail with a candidate, treating a missing true successor as a stop. This outcome includes detector failures and candidates excluded by the gate.
+
+| Choice model | Brier ↓ at 2.84 / 7.24 MHz | Log loss in nats ↓ |
+|---|---:|---:|
+| Earlier logistic scores in the same graph | 0.244 / 0.178 | 0.470 / 0.416 |
+| Motion | 0.238 / 0.232 | 0.475 / 0.504 |
+| + amplitude | 0.232 / 0.212 | 0.466 / 0.468 |
+| + acceleration | 0.229 / 0.194 | 0.462 / 0.439 |
+| + patch and intensity features | 0.231 / 0.116 | 0.471 / 0.297 |
+
+**Calibration remains a problem.** Among 6,821 / 130,568 tails the full model expects 537 / 22,066 links against 1,131 / 4,261 observed. On true links alone its log loss rises to 2.58 / 3.05 nats from 2.36 / 2.90 for logistic scores. Common stops dominate the aggregate score.
+
+### 2. When can a neural proposal override the velocity filter?
+
+First solve an exclusive assignment on open tails, maximizing the sum of either raw logits or marginal probabilities minus a cost per link. Fit both costs on demo gap F1 separately for each movie. The marginal cutoff is 0.32 / 0.43. Next compare this second solution with the earlier neural path cover, which can revise adjacent decisions. Split their disagreements into connected components of the bipartite matching graph. Switch a whole component if its total gain is positive. A neural proposal earns $2p-1$ with its approximate marginal $p$. Charge $1-p$ for displacing a filter-side link, with $p=0$ when the neural model stops. This is a conservative decision rule. A seeded control shuffles switches between components with equal numbers of differing source rows.
+
+| End-to-end identity F1, including misses | Lag 32 (%) | Lag 64 (%) |
+|---|---:|---:|
+| Velocity filter | 11.51 / 17.35 | 3.39 / 9.77 |
+| Earlier logistic reconnection | **15.70** / 21.52 | **5.82** / 13.42 |
+| Neural path cover alone | 0.59 / **31.60** | 0.14 / **26.74** |
+| Fixed logit cost | 14.63 / 20.59 | 5.14 / 12.65 |
+| Marginals on open tails | 14.30 / 20.54 | 4.82 / 12.60 |
+| Shuffled switches | 13.41 / 21.15 | 3.60 / 13.14 |
+| Adaptive hybrid | 14.49 / 22.51 | 5.14 / 14.47 |
+
+The hybrid revises 155 of 25,252 / 10,245 of 148,378 disagreements. The four blocks per movie share a simulation. Both movies informed development, including the decision to revisit adjacent links. The shuffle is a single matched-budget control.
+
+**Does complex phase resolve a crossing?** Inject two moving sources on measured backgrounds, present noisy three-frame positions on either side of a three-frame gap, and jointly fit their complex amplitudes. A binary logistic model compares both permutations using differences in motion costs, amplitude mismatch and phase alignment. Fit on mice 10–11 and test 128 paired examples per movie on nine other acquisitions. With persistent phase, motion alone reaches 82.4% accuracy versus 82.2% with all features. The latter reaches 82.8% with a phase reset and 83.3% with independent phases. Raw unbounded features gave log losses above 3 nats. Clipping at three training standard deviations was an exploratory response to this failure. We find no reliable identity advantage from phase.
+
+### 3. Learn the local innovation in measured IQ
+
+![Changes in error for native peak regions and two injected phase controls by mouse](results/long_bridge/local_innovations.png)
+
+Fit clutter modes, depth scales and a Gaussian background covariance on frames 1–48. Mask frame five of each ten-frame clip. Predict its residual from the Gaussian conditional mean using a complex ridge regression on leave-one-out innovations of four nearby frames and nine phase-aligned motion templates. Train on frames 49–68 and score frames 69–88. Apply every correction only within two pixels of peaks above four normalized units in both adjacent frames. Training uses either all pixels, a random subset of equal size to the local subset or these same peak neighbourhoods. Only visible observations determine the mask.
+
+| Training support | Native peak NMSE ↓ | Coherent injection ↓ | Scrambled phase ↓ |
+|---|---:|---:|---:|
+| Background alone | 0.02451 | 0.1422 | 1.240 |
+| All | **0.02304** | 0.1152 | 1.243 |
+| Random | 0.02344 | 0.1191 | 1.249 |
+| Local peaks | 0.02410 | **0.0965** | 1.319 |
+| Local peaks without motion templates | 0.02400 | 0.0984 | 1.343 |
+
+Native scores cover 51,263 peak pixels. Average the two acquisitions of mouse 15 first, then weight the eight mice equally. The probe scores compare the prediction change after adding a moving source with its known hidden field, normalized by source energy. Scrambling only the visible source phases removes temporal predictability. A zero incremental response would score 1. The local fit improves coherent probes in eight mice, native peak regions in two. The paired mouse bootstrap 95% interval for its native NMSE change is [−0.00194, +0.00075]. Native peaks have no independent identity labels.
+
+### Reproduce these comparisons
+
+[Block and mouse results](results/long_bridge/fragment_transfer.json) · [Fragment law](src/sbulm/fragment_law.py) · [Controlled IQ crossing](src/sbulm/phase_reconnection.py) · [Local innovations](src/sbulm/local_innovations.py)
+
+Use the CPU environment below, FFmpeg and the same extracted [ULTRA-SR Synthetic Data v1.0.0, Lerendegui et al., CC BY 4.0](https://doi.org/10.5281/zenodo.7271766) and [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) cache via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare). The runner reads the preceding benchmark's frozen gates and reference metrics.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m sbulm.fragment_transfer ../ultra-sr ../mouse-cache
+```
+
 ## What carries over to long tracks and measured IQ?
 
 **Learning to reconnect fragments improves end-to-end identity F1 at 32 frames in all eight temporal blocks of two ULTRA-SR simulations.** A fully learned model performs better in one movie and fragments most tracks in the other. On measured ULMShare IQ, a small average prediction gain disappears near bright peaks.
