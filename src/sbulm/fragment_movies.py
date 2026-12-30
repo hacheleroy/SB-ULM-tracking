@@ -74,6 +74,13 @@ def simulate(field, psf, pool, k, seed, mode="faint"):
     amp = rng.uniform(4.0, 9.0, (1, k)) * np.exp(0.10 * rng.normal(size=(T, k)))
     if mode == "scramble":
         phase = np.exp(1j * rng.uniform(-np.pi, np.pi, (T, k)))
+    elif mode == "switch":
+        # Independent change points for different sources. The phase gate
+        # never receives this mask, the period or the corruption label.
+        period = rng.integers(8, 17, size=k)
+        shift = rng.integers(0, 2 * period)
+        corrupt = ((t[:, None] + shift) // period) % 2 == 1
+        phase = np.where(corrupt, np.exp(1j * rng.uniform(-np.pi, np.pi, (T, k))), phase)
     elif mode not in ("faint", "blackout"):
         raise ValueError(mode)
     alive = (t[:, None] >= birth) & (t[:, None] <= end)

@@ -8,6 +8,86 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Do dependencies between successive links carry identity information?
+
+**Yes, in a controlled test with identical link frequencies.** Reassembling the same links into different tracks increases the two-step Brier score from 0.2277 to 0.2311, even though the reassembled sample contains slightly more distinct solutions. All eight mouse backgrounds show this effect. Independent identities come from injected bubbles. The last experiment uses the measured complex field alone and tests acoustic prediction.
+
+### 1. Learn a probability law over sets of tracks
+
+![Paired cover scores, two-step identity error and diversity at fixed edge counts](results/long_bridge/sequential_covers.png)
+
+In each 48-frame scene we observe noisy three-frame fragments in time order, with random ordering of ties. A cover assigns every fragment to one path. Each tail can stop or select a later unclaimed head across one to seven missing frames. Unclaimed fragments start paths. The model can use the entire observed movie. At decision $i$, it conditions on earlier assignments through the set of free heads and the selected predecessor. For each expert, a neural network scores each admissible link against a stop logit of zero.
+
+$$
+q(Y\mid X)=\prod_i q_i(y_i\mid y_{<i},X),\qquad
+q_i(j)=\frac{\exp s_{ij}}{1+\sum_{k\in F_i}\exp s_{ik}}.
+$$
+
+Every feasible cover has a unique decision sequence in this order. Training minimizes its negative log probability using observed prefixes of injected identities. Sampling uses the generated prefix. A geometry-only transport pass supplies features about competition for each head, including the mass available to later tails. These features leave the output probabilities free. The law concerns associations on the supplied graph. It is order-dependent for tied fragments and uses a dense cubic score table.
+
+We inject four or eight sources, asynchronous entries and exits and one to six hidden frames per gap at 35% amplitude. Phase increments are resampled from short chains in frames 1–48. Backgrounds come from frames 49–96. Train on 512 scenes from mice 10–11 and learn mixture weights on mouse 12. For each of three phase regimes, evaluate 1,152 matched scenes on nine recordings of mice 13–20. Average the two source counts, then the two recordings of mouse 15, then the eight mice. These backgrounds have informed previous trials. We added global competition after inspecting local model errors. Intervals are exploratory paired percentile bootstraps over eight mice with 10,000 resamples.
+
+| Resampled increments, 32 draws | Cover score ↓ | Two-step Brier ↓ | Count MAE ↓ |
+|---|---:|---:|---:|
+| Previous IQ transport + Birkhoff | 0.3383 | 0.2855 | **0.334** |
+| Sequential, local features and IQ gate | 0.3445 | 0.2824 | 1.180 |
+| Sequential, global competition and motion | 0.2835 | 0.2267 | 0.484 |
+| Sequential, global competition and adaptive IQ | **0.2747** | **0.2203** | 0.504 |
+
+The kernel score estimates $1-2E K(Y,y)+E K(Y,Y')$ with independent pairs of draws. Here $K=\exp(-2d)$ and $d$ is the fraction of differing successors, including stops. The categorical Brier score uses the successor after two steps, with an absorbing stop. Both use off-diagonal pairs. Count MAE measures absolute error in the sampled mean path count. The older transport retains a counting advantage. Scores use equal draw counts. Runtime can differ.
+
+**What changes at fixed marginals?** Preserve every edge, birth and stop multiplicity among the 32 draws. Compare a greedy integer Birkhoff decomposition and six rounds of random pairings with fair swaps of entire alternating components. Here we evaluate each finite empirical distribution exactly, including diagonal terms.
+
+| Same empirical link frequencies | Cover score ↓ | Two-step Brier ↓ | Distinct sets / 32 |
+|---|---:|---:|---:|
+| Greedy decomposition | 0.28884 | 0.23655 | 8.52 |
+| Component swaps | 0.28437 | 0.23113 | 20.86 |
+| Direct draws | 0.28401 | 0.22772 | 20.53 |
+
+The two-step difference versus swaps is −0.00342 (95% interval −0.00420 to −0.00251). The whole-cover difference is only −0.00037. These comparisons isolate the assembly of successive links under two specific controls. Other decompositions remain possible.
+
+### 2. When should the tracker use phase?
+
+![Conditional log loss under phase corruption, learned weights and paired phase gains](results/long_bridge/phase_selection.png)
+
+Mix normalized conditional distributions at each tail. A regularized logistic gate learns by log loss on resampled and randomized training conditions on mouse 12. It sees local amplitude and uncertainty, phase increments and temporal and scene coherence. We set weights below 0.10 to zero. In the switching stress test each source alternates between resampled and random phase with independent offsets and periods of 8–16 frames per regime. The gate sees no regime labels.
+
+| Per-fragment log loss (nats) ↓ | Resampled | Switching | Random |
+|---|---:|---:|---:|
+| Motion | 0.17632 | 0.17632 | 0.17632 |
+| Always IQ | 0.18749 | 0.20241 | 0.21088 |
+| Fixed 50% IQ | 0.17273 | 0.17928 | 0.18318 |
+| Adaptive IQ | 0.16972 | 0.17568 | 0.17695 |
+| Motion and amplitude | 0.18111 | 0.18071 | 0.18110 |
+| Adaptive phase with amplitude retained | 0.17557 | 0.17993 | 0.18059 |
+
+Mean IQ weight falls from 48.9% to 25.6% to 12.1%. Random phase still costs 0.00063 nats relative to motion. With amplitude retained, the learned weight on the phase expert drops from 45.6% to 20.1% to 9.0%. Under random phase this gate completely ignores phase in the link expert for 57.4% of decisions. Phase improves log loss on all eight backgrounds with resampled increments. Both corrupted regimes have paired intervals crossing zero for this phase-specific comparison. The gate requires supervised injection data.
+
+### 3. Can measured IQ supervise a model without any tracker?
+
+![Measured masked-field density and errors near visible peaks and across all pixels](results/long_bridge/blind_field.png)
+
+Fit spatial clutter modes, depth scales and Fourier background covariance on frames 1–48 of each recording. Hide frame five in each non-overlapping ten-frame clip. Fit a three-component circular complex Gaussian mixture on frames 49–68, then score frames 69–88. Only the nine visible frames supply the conditional background, 20 local innovations and nine phase-aligned spatial interpolants. Each component learns a complex linear residual. A network predicts mixture weights and variances from rotation-invariant magnitudes. Training uses every interior pixel and no detections, chains, injected sources or identity labels. Future observations are available for interpolation.
+
+| 259,200 held-out pixels | Log loss (nats) ↓ | NMSE ↓ | Peak NMSE ↓ |
+|---|---:|---:|---:|
+| Background | 2.6075 | 0.09017 | 0.02451 |
+| Ridge | 2.6101 | **0.08821** | 0.02304 |
+| One conditional Gaussian | 2.4814 | 0.08857 | 0.02288 |
+| Three components | **2.4670** | 0.08845 | **0.02247** |
+
+The two linear baselines use a constant residual variance estimated on the fit split. The mixture lowers log loss by 0.1431 nats versus ridge (95% interval 0.0841 to 0.2000). Its advantage over one conditional Gaussian remains uncertain. Peak regions contain 51,263 pixels near visible maxima in both adjacent frames. Peak NMSE improves over ridge for four mice. Acoustic predictability alone cannot establish microbubble specificity or identity recovery.
+
+[Scores, bootstrap intervals and association weights](results/long_bridge/cover_study.json) · [Cover model](src/sbulm/cover_process.py) · [Controls](src/sbulm/cover_scores.py) · [Masked density](src/sbulm/blind_field.py) · [Runner](src/sbulm/cover_study.py)
+
+Use the CPU setup below with h5py and hdf5plugin. The runner reads the frozen phase forecast and reference weights from gap_transfer.json and reuses [ULMShare, Rauby et al., CC BY 4.0](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare).
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_cover_process.py
+python -m sbulm.cover_study ../mouse-cache
+```
+
 ## Can phase forecasts reconnect several gaps?
 
 **Learning phase dynamics on measured echoes helps forecast the next two phases. For tracking, calibration depends on how the gaps were created.** With a calibration fit on a separate mouse, combining motion and IQ lowers Brier score from 0.1704 to 0.1602 on masked native tracks. These tracks provide a continuity check. Independent identities are available only for the controlled injections below.
