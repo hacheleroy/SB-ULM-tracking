@@ -8,6 +8,39 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned transport generate new tracks and correct its own bias?
+
+**Generating covers from scratch and applying three Metropolis–Hastings sweeps reduces long-range error by 39.6% relative to the longer MCMC chain, at 12.2% higher median CPU cost.** Error falls on 13 of 16 held-out ULMShare tiles. The error of the six-run average remains higher, so finite-run bias is a concern.
+
+![Error against reference chains, distinct long tracks absent from the raw sample, and total sampling and estimation CPU time.](results/long_bridge/discrete_redraw.png)
+
+| Method | Error | Repeat variance | Error of average | New tracks | CPU (ms) |
+|---|---:|---:|---:|---:|---:|
+| Raw | .026625 | .024013 | .006614 | 0 | 26.95 |
+| Long | .020669 | .018221 | .005485 | 125 | 40.19 |
+| Proposal | .013988 | .006109 | .008897 | 251 | 20.15 |
+| Global | .017234 | .015428 | .004377 | 92 | 41.47 |
+| Plain8 | .020905 | .018676 | .005342 | 154 | 41.02 |
+| Learned8 | .017106 | .014822 | .004754 | 176 | 42.27 |
+| Cold1 | .012873 | .006301 | .007622 | 259 | 27.88 |
+| Cold3 | .012490 | .006637 | .006959 | 258 | 45.10 |
+
+**Supervision.** Use four chains of 112 covers on each of eight mouse 10 tiles. The coherent projection below gives the teacher probabilities. A backward pass estimates competition for future detections. A two-hidden-layer network learns a correction to each edge logit from that competition, edge scores, local probabilities and time gap. Minimize teacher-weighted next-link cross entropy on prefixes for 500 updates. At inference independent uniforms drive a sequence of categorical assignments. The sampler masks used destinations and always permits termination. Paths can combine links never sampled together.
+
+**Correction.** Release a fixed block of outgoing assignments and redraw in detection order conditional on the outside cover. Evaluate both forward and reverse probabilities by replaying the respective prefixes, including every masked normalizer. Accept with probability min(1, exp(change in total link score) × reverse / forward). Each block preserves the target. A deterministic sweep preserves it as well. A finite number of sweeps from the learned proposal can retain initialization bias. Tests enumerate full-block detailed balance on a seven-state graph and check stationary sweeps.
+
+**Comparison.** Raw and Long use 14,336 and 23,040 proposals, thinning every 128. Global applies one whole-cover correction to each Raw draw. Plain8 and Learned8 sweep blocks of eight sources using unadjusted and learned logits. Acceptance among changed proposals is 48.5% for Global, 38.4% for Plain8 and 65.9% for Learned8. Proposal generates 112 fresh covers. Cold1 and Cold3 apply one and three learned block sweeps to these. New tracks count distinct detection sequences spanning at least eight frames absent from the paired Raw sample, averaged per tile and repeat. This measures novelty relative to a finite sample. It cannot certify the identities.
+
+**Test.** On mice 11 and 12 (Rauby et al., ULMShare, Open-H-RF, CC BY 4.0), use six repeats per tile and the two long reference chains below. Report summed squared pair error per detection for lags of at least eight frames. The error of the average removes five sixths of the repeat variance. Cold3 improves on Proposal here, while Global gives the lowest error of the average. Reference chains have Monte Carlo error. Timing excludes common graph construction, training and novelty accounting.
+
+[Weights, training loss, proposal counts, novelty and tile scores](results/long_bridge/discrete_redraw.json). Reuse g++ and the three mouse caches.
+
+```bash
+export PYTHONPATH=src
+python -m unittest discover -s tests -p test_discrete_redraw.py
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m sbulm.discrete_redraw ../mouse-cache
+```
+
 ## Learning a distribution over complete tracks without projection
 
 **A network that directly weights complete covers reduces long-range repeat variance by 33.1% and error by 22.0% relative to uniform weights. The previous projection remains more accurate.** We compare all three methods on exactly the same draws in this run.
