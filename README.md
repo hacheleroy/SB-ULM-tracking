@@ -8,6 +8,83 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can we recover more complete identities at the same output count?
+
+**Yes, in a controlled comparison on the two synthetic ULTRA-SR movies.** The expanded model recovers 918 versus 861 exact continuations at 2.84 MHz and 3,900 versus 3,461 at 7.24 MHz. Both methods output the same number of nonempty tracks in each window. This advantage coexists with weaker final-frame association on the dense movie. The choice of decision rule matters.
+
+[Window-level results](results/long_bridge/corridor_test.json) · [Paired intervals](results/long_bridge/path_report.json) · [Training and decoding](src/sbulm/path_decisions.py) · [Tests](tests/test_path_kernel.py)
+
+### What qualifies as a complete identity?
+
+We reuse the [previous tracking protocol](#can-a-learned-bridge-improve-physical-tracking) on [ULTRA-SR Synthetic Data v1.0.0](https://doi.org/10.5281/zenodo.7271766) (Lerendegui et al., CC BY 4.0). Each of 41 disjoint windows per movie supplies every detected anchor at offset 3. A continuation specifies one detected peak or a miss at **each** offset 4–11. Simulator identities matched to detections give the reference. An active reference has at least one subsequent matched detection. An exact hit requires the correct anchor, all its observed destinations and the entire miss pattern. This is an eight-frame continuation conditional on detections. It does not establish a bubble's lifetime.
+
+- **Link F1** pools positive anchor-to-detection links across all eight horizons. Endpoint F1 uses only the last horizon.
+- **Exact F1** is twice the number of exactly correct nonempty continuations divided by the sum of predicted and reference nonempty counts. Correctly predicting an entirely empty path gives no true positive.
+- **Path Brier** scores the probability distribution over whole continuations per anchor, including the empty path. A missing reference class has probability zero. Lower is better.
+
+Train on the first 30 windows of one movie, skip one, select on the last ten and evaluate all 41 windows of the other movie. Reverse the roles. The front end retains its earlier domain-specific demonstration calibration. This is exploratory transfer on two repeatedly studied magnitude simulations. Frequency, density and acquisition settings vary together. Each 95% interval below uses 10,000 paired circular bootstrap draws of five-window blocks within a movie. They do not measure variability between independent acquisitions.
+
+### 1. Can the model tell when to exchange two identities?
+
+For each of eight cuts, interpolate physical fragments across the cut. Consider pairs of continuations within eight matching radii at the midpoint. A [symmetric classifier](src/sbulm/crossing_pairs.py) compares velocity, acceleration proxies, gaps and intensity before and after a suffix swap. The binary training target is the sign of the change in correct links, weighted by the absolute change. Select a checkpoint and threshold by source validation gain, including abstention. Greedily accept disjoint pairs.
+
+![Disjoint suffix swaps and correct links gained or lost. The vertical axes are logarithmic above one.](results/long_bridge/crossing_pairs.png)
+
+At 2.84 MHz the policy selects 17 exchanges, gaining 26 correct links and losing 12. Link F1 changes by +0.10 points [−0.08, 0.28]. On transfer to 7.24 MHz the source selected abstention. Using the true gains to rank the same exchanges gives a net 4,002 additional correct links there. That diagnostic uses labels and is a feasible greedy example, not a deployable policy or an optimal upper bound.
+
+### 2. Does a trajectory loss help beyond frame supervision?
+
+The [discrete path model](src/sbulm/path_kernel.py) starts from the previous physical and arc candidates, adds all physical truncations and the individual suffix alternatives from the crossing search, then removes duplicate continuations. It uses all eligible crossings regardless of the hard policy above. The path network scores 47 observational features, including the pattern of missing detections, displacements and intensity changes.
+
+Train with a per-anchor softmax. Compare endpoint Brier alone, mean Brier across the eight horizons, and a mixture of 75% mean frame Brier and 25% exact path Brier. At inference take the product of path weights conditioned on exclusive use of all detections. Average the full conditional probabilities from four 32-sweep Gibbs runs starting empty. Training precedes exclusion. Finite-chain estimates and greedy decisions are approximations.
+
+![Brier score for complete continuations, link F1 under the source-selected link cost, and exact F1 at the physical output count.](results/long_bridge/path_decisions.png)
+
+Adding the path term reduces path Brier by 0.0195 [0.0160, 0.0223] and 0.0155 [0.0145, 0.0165] relative to frame supervision. The benefit concerns probabilities. With the physical output count the frame-only model actually recovers 909 / 3,810 exact paths versus 905 / 3,756 for the mixed objective before expanding support. The endpoint-only control is unstable on the second movie, with 9.36% pooled link F1. Its training loss cannot distinguish different interiors leading to the same endpoint.
+
+**Decoding audit.** In all cases select feasible paths greedily under detection exclusion. The default rule sums the marginal probability of each positive link minus a source-selected cost per link. The mixed objective gives 73.16% / 50.69% link F1 versus 70.51% / 43.77% for physical tracking. Yet the number of exact hits drops to 836 / 2,956. Selecting by whole-path probability with a source-validated cost per continuation raises exact F1 to 40.21% / 29.94% while retaining just 1,684 / 4,189 nonempty paths. The additional matched-count diagnostic ranks positive paths by their posterior mass and stops at the number produced by the physical tracker in each window. No target identity enters that stopping rule.
+
+### 3. Recovering missing candidates in dense scenes
+
+For each anchor examine the 48 nearest endpoints and exclude endpoints already in the path bank. A [learned ranker](src/sbulm/corridor_rank.py) uses displacement, rank, intensity and nearest-peak evidence along seven intervening positions on a straight line. Train on positives and a subsample of negatives. Select by source validation hits among four additions. Compare with the four nearest previously unsupported endpoints. Both methods add the same number of endpoints, with direct-gap, physical-prefix and interpolated variants. Keep the mixed path network and the link cost frozen.
+
+![Endpoint coverage, link F1 under the original decision cost, and exact F1 at equal output count. Dashed lines in C show physical tracking.](results/long_bridge/corridor_test.png)
+
+| Target | Before additions | Four nearest | Four learned | Extra true endpoints, learned |
+|---|---:|---:|---:|---:|
+| 2.84 MHz | 86.72% | 91.42% | 97.14% | 142 |
+| 7.24 MHz | 51.41% | 53.47% | 64.52% | 1,437 |
+
+At the original link cost, the learned additions change link F1 by +0.68 and −0.29 points relative to the unexpanded bank. The dense movie gains coverage despite this small decline. The decision rule below controls how many tracks are returned. It does not equalise runtime, duration or the total number of links.
+
+| Equal nonempty count per window | Physical 2.84 | Expanded 2.84 | Physical 7.24 | Expanded 7.24 |
+|---|---:|---:|---:|---:|
+| Tracks returned | 2,789 | 2,789 | 22,366 | 22,366 |
+| Exact hits | 861 | 918 | 3,461 | 3,900 |
+| Exact hits with ≥4 observed targets | 784 | 846 | 3,273 | 3,676 |
+| Exact F1 (%) | 33.87 | 36.11 | 18.13 | 20.43 |
+| Link F1 (%) | 70.51 | 72.51 | 43.77 | 51.43 |
+| Endpoint F1 (%) | 65.40 | 64.57 | 42.04 | 39.63 |
+
+The exact F1 differences are +2.24 [1.54, 2.98] and +2.30 [2.11, 2.50] points. The corresponding endpoint differences are −0.83 [−2.02, 0.41] and −2.41 [−3.02, −1.78]. On the denser movie even the nearest-48 search pool misses 3,397 true endpoints. Testing longer-range proposals and reporting performance by last visible frame would help separate improved short continuations from reliable long-range identity.
+
+### Reproduce the identity experiments
+
+Use the Linux CPU environment and extracted data described below. The first command builds the original cache and can be skipped if it exists. The reports use the saved window records. Intermediate arrays remain outside the checkout.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_path_kernel.py
+python -m sbulm.hybrid_support ../ultra ../hybrid
+python -m sbulm.crossing_pairs ../hybrid
+python -m sbulm.path_kernel ../hybrid
+python -m sbulm.path_decisions ../hybrid
+python -m sbulm.corridor_rank ../hybrid
+python -m sbulm.corridor_test ../hybrid
+python -m sbulm.path_report
+python -m sbulm.path_panels
+```
+
 ## Can a learned bridge improve physical tracking?
 
 **The hybrid tracker improves endpoint F1 on both ULTRA-SR movies.** Keeping the physical tracks in the candidate set makes most of this experiment possible. Joint sampling improves the probabilities over independent scoring, but its extra cost does not buy a higher F1. On the denser second movie, the gain over physical tracking comes with fewer correct links overall.
