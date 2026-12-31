@@ -8,6 +8,71 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can a learned bridge improve physical tracking?
+
+**The hybrid tracker improves endpoint F1 on both ULTRA-SR movies.** Keeping the physical tracks in the candidate set makes most of this experiment possible. Joint sampling improves the probabilities over independent scoring, but its extra cost does not buy a higher F1. On the denser second movie, the gain over physical tracking comes with fewer correct links overall.
+
+[Summary and paired intervals](results/long_bridge/splice_summary.json) · [Candidate counts](results/long_bridge/hybrid_support.json) · [Correction audit](results/long_bridge/splice_audit.json) · [Tests](tests/test_splice_bank.py)
+
+### 1. Give the model a chance to recover the right endpoint
+
+We use the two 500-frame magnitude movies in [ULTRA-SR Synthetic Data v1.0.0](https://doi.org/10.5281/zenodo.7271766) (Lerendegui et al., CC BY 4.0). Each movie supplies 41 consecutive non-overlapping 12-frame windows. We query the identity of every detection at offset 3 at offset 11. The final eight unused frames are excluded. One-to-one matching to simulator positions within the matching radius r supplies identity labels. The target is a matching detection after eight frames, with an explicit no-link outcome. False anchors remain in the denominator. This evaluates association conditional on detection. A no-link label does not establish physical disappearance.
+
+The [candidate generator](src/sbulm/hybrid_support.py) starts from the previous arc bank, retains every positive endpoint returned by constant-velocity tracking and gap stitching, then extrapolates fragments in both directions. We use the last two available points in each direction, falling back to constant position for a singleton. We add up to six neighbours within 4r per direction. No simulator identity is needed to generate proposals.
+
+| Target movie | Anchors | True links | Arc bank | With physical links | With extrapolation | Final F1 ceiling |
+|---|---:|---:|---:|---:|---:|---:|
+| 2.84 MHz | 3,510 | 1,363 | 541 (39.69%) | 1,062 (77.92%) | 1,170 (85.84%) | 92.38% |
+| 7.24 MHz | 30,320 | 10,961 | 1,403 (12.80%) | 4,427 (40.39%) | 5,458 (49.79%) | 66.48% |
+
+For C covered true endpoints out of T, an oracle that selects only these links scores 2C/(T+C). The old ceilings of 56.83% and 22.69% were below physical tracking. The expanded bank still misses about half the positives on movie 2.
+
+![Endpoint coverage, number of candidates and oracle F1. Dashed lines show the physical tracker.](results/long_bridge/hybrid_support.png)
+
+### 2. Sample coherent paths and audit the changes
+
+For each candidate the [path bank](src/sbulm/splice_bank.py) joins the physical prefix of the anchor to the backward suffix of the endpoint at eight possible cuts, or leaves the interior empty. Two private no-link options allow an empty continuation or a retained prefix. Each endpoint has a uniform base measure over its latent options, including coincident paths. A small [neural scorer](src/sbulm/splice_fit.py) uses geometry, changes in velocity, gaps, intensity and agreement with physical tracking. Its training loss combines endpoint log loss and Brier score with an auxiliary interior log loss weighted by 0.3.
+
+The joint law multiplies the path weights subject to exclusive use of every positive detection at **every frame**. Starting from empty continuations, a [Gibbs sweep](src/sbulm/splice_gibbs.cpp) visits the anchors in random order. Each update samples a complete path among those still available and adds its conditional endpoint probabilities to the marginal estimate. The empty option permits removal of conflicts. These conditional updates preserve the finite model distribution. Finite runs can retain initialisation bias. The bridge operates on discrete fragments.
+
+A separate diagnostic pools four 64-sweep runs. Keeping only physical links at decoding gives 66.71% / 47.24% F1. Allowing new links raises this to 67.43% / 49.33%. The paired differences in points are +0.71 [−0.21, 1.62] and +2.08 [1.88, 2.28]. Of 99 / 229 newly correct links, 94 / 201 follow a previous stop and just 5 / 28 replace a wrong positive identity. At offsets 4–10 the raw sampled paths score 70.88% / 41.75% F1 against 71.08% / 43.96% for physical tracking. Marginal endpoint decisions need not form a jointly feasible interior path.
+
+![Reject-only decoding, correct links after stops or identity changes, and interior F1 of complete draws.](results/long_bridge/splice_audit.png)
+
+### 3. Transfer learned probabilities between frequencies
+
+Train on windows 1–30 of one movie, skip window 31, validate on 32–41, then evaluate on all 41 windows of the other movie. Reverse the roles for the second fold. [Direct tuning](src/sbulm/splice_tune.py) searches four weights on the network score, link indicator, physical agreement and visible fraction over five rounds using the marginal Brier score after 16 sweeps. Source validation keeps the original weights when training on movie 1. One-to-one endpoint decoding maximises the sum of selected probabilities minus a cost per link. Validation selects that cost on the source (0.350 for target 1, 0.375 for target 2). We use the same cut across probabilistic methods in each fold.
+
+| 8 ms sampling budget | Brier ↓ 2.84 | Brier ↓ 7.24 | F1 (%) ↑ 2.84 | F1 (%) ↑ 7.24 |
+|---|---:|---:|---:|---:|
+| Physical, one-hot | 0.53219 | 0.64367 | 65.40 | 42.04 |
+| Empirical joint law | 0.39753 | 0.51710 | 65.40 | 42.04 |
+| Independent tuned scores | 0.38500 | 0.46346 | 67.32 | 49.73 |
+| Learned joint bridge | 0.37930 | 0.45880 | 67.73 | 49.25 |
+| Brier-tuned joint bridge | 0.37604 | 0.45880 | 67.29 | 49.25 |
+
+The empirical control estimates the frequencies of no link, physical link and alternatives on the source, spreading alternative mass uniformly. The independent control normalises the tuned weights per anchor and retains the same final one-to-one decoder. Compared with this control the tuned joint law changes Brier by −0.00896 [−0.01226, −0.00589] and −0.00467 [−0.00588, −0.00347]. Its F1 changes by −0.03 and −0.48 points. Compared with physical tracking the F1 changes are +1.88 [0.96, 2.76] and +7.22 [6.82, 7.63] points. At 7.24 MHz precision rises from 50.20% to 87.26% while recall falls from 36.16% to 34.31%.
+
+![Probabilistic and hard endpoint scores at 8 ms with precision and recall by target.](results/long_bridge/splice_timing.png)
+
+**Scope of the comparison.** Four randomised runs use 2 or 8 ms of thread CPU time per window for compiled sampling and marginal accumulation, retaining completed sweeps. The deterministic and independent controls require no sampler. Detection, stitching, feature preparation, scoring and final decoding are outside the budget. At 2 ms the tuned Brier scores are 0.37626 / 0.45959. [Movie 1](results/long_bridge/splice_from_2.json) and [movie 2](results/long_bridge/splice_from_1.json) include a fixed 16-sweep control. Timing varies by host. Intervals use 10,000 paired circular bootstrap replicates with blocks of five windows within each movie. Both synthetic movies have been studied before and use a frozen front end calibrated with domain-specific demonstrations. Transfer concerns the new learned weights. These movies cannot isolate a frequency effect or establish generalisation to native IQ.
+
+### Reproduce the three experiments
+
+Use Linux with FFmpeg, g++ and the project dependencies. Place the extracted synthetic data under `../ultra/challenge_data/` and keep the intermediate cache outside the repository.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_splice_bank.py
+python -m sbulm.hybrid_support ../ultra ../hybrid
+python -m sbulm.splice_bank ../hybrid
+python -m sbulm.splice_fit ../hybrid
+python -m sbulm.splice_tune ../hybrid
+python -m sbulm.splice_study ../hybrid
+python -m sbulm.splice_audit ../hybrid
+python -m sbulm.splice_figures
+```
+
 ## How far does the motion model transfer?
 
 On controlled injections, fitting motion and detection together improves endpoint F1. On the two synthetic ULTRA-SR movies, the original physical tracker is substantially stronger. The transferred generator has a measurable limitation. Only **541 of 1,363** and **1,403 of 10,961** correct endpoint links are present in its local candidate lists. Even perfect ranking within those lists cannot catch the physical tracker.
