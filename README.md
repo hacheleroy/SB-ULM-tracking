@@ -8,6 +8,75 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can relative phase rescue complete trajectories?
+
+The answer depends on what we measure. At a controlled crossing, simultaneous views help disambiguate two paths. With a single IQ movie, generating whole tracks improves long-range identity F1 on injected bubbles, but the return probabilities are still poorly calibrated. The unlabelled matrix acquisition provides a separate test of acoustic prediction.
+
+### 1. Joint inference of identity and elevation
+
+![Routing accuracy, elevation error and simultaneous coverage at controlled crossings](results/long_bridge/elevation_paths.png)
+
+Two known sources either cross or turn back at the centre of 13 frames. The unordered lateral coordinates are identical in both cases. Each source has 15 possible linear elevation paths (five intercepts and three slopes). Give all 450 joint hypotheses equal mass. At each time sum the two complex steering vectors weighted by independent circular Gaussian amplitudes of variance 10. Integrate out the amplitudes. For the steering matrix H and whitened observation z, the resulting log score sums −log det C − z* C⁻¹ z over frames with C = I + 10 HH*. This small model assumes known source count and lateral alternatives.
+
+Compare three ways of grouping the 256 virtual receivers at **eight complex outputs** each. Fit at 78 mm. In the curved case add off-grid intercepts, quadratic bends and lateral jitter to the simulated tracks. In the replay add these controlled fields to focused pre-bolus data from two tubes at 96 stations, with nine sequences per station. A separate pre-bolus window sets the scales. Stations share samples.
+
+| Correct routing | Eight azimuth strips | Eight elevation strips | 2 × 4 grid |
+|---|---:|---:|---:|
+| [On grid](results/long_bridge/elevation_paths.json), 1,024 scenes | 62.40% | 53.52% | 92.09% |
+| Curved, 1,024 scenes | 62.30% | 53.32% | 86.82% |
+| [Measured background](results/long_bridge/measured_crossings.json), 864 scenes | 58.45% | 48.38% | 84.38% |
+
+Mean absolute elevation error with the grid rises from 0.094 to 0.317 and 0.351 mm. With curvature the nominal 90% pointwise posterior interval covers just 22.61% of elevations at the crossing. For a different target, calibrate a simultaneous band on 512 separate curved scenes using the maximum absolute error over both tracks and all frames divided by the square root of posterior variance plus (0.3 mm)². The split conformal multiplier is 2.534. Both paths stay inside in 91.50% of curved scenes (mean full width 2.11 mm) and 88.08% of replays. A 0.5 rad standard deviation in subaperture phase reduces coverage to 72.95%. Eight noisy reference observations recover 86.13%. Calibration does not extend automatically to a new phase regime.
+
+### 2. Generate a path from every available anchor
+
+![Long-range identity F1, calibration and continuation controls](results/long_bridge/path_decoder.png)
+
+Use the [repeated revision benchmark](#repeated-revisions-with-a-survival-and-observation-model) below, including its detections and labels. This is a separate single-view experiment. Inject eight bubbles on experimental ULMShare backgrounds, observe 12 snapshots four frames apart and assign reference labels one-to-one within 1.35 pixels. Train on 256 scenes from mice 10–11 and select on 128 from mouse 12. Evaluate 576 scenes on nine recordings from mice 13–20. Average the two recordings of mouse 15 before averaging mice.
+
+At each anchor score 33 velocities (stationary or 16 directions at two speeds). A shared network sees support and distances along the line, relative time and optionally magnitude and relative phase. Optimize likelihood of the whole labelled path, summing over the shared velocity. Randomize anchor priority by predicted length and Gumbel noise. Sample a velocity, then detections or misses on both sides, excluding occupied peaks. The 48 sampled covers per test scene define an empirical proposal distribution. There is no exact posterior correction. The earlier revision budget differs.
+
+Select a continuation logit offset on validation data with the earlier identity and return Brier losses plus the horizon-weighted mean return penalty. A pilot reached the lower boundary of −1, so the final grid spans −4 to +3. The choices were −4 for positions and −3 for both acoustic models.
+
+| Lag of 32 native frames | Endpoint F1 ↑ | Strict F1 ↑ | Identity Brier ↓ |
+|---|---:|---:|---:|
+| Earlier successive revisions | 2.93% | — | 0.24028 |
+| Positions | 4.85% | 4.38% | 0.23953 |
+| Positions and magnitude | 8.06% | 6.25% | 0.22809 |
+| Positions and complex IQ | 9.31% | 7.37% | 0.23016 |
+
+Strict scoring also requires correct labels at every visited intermediate detection. Skipped frames incur no extra penalty. IQ improves endpoint F1 over revisions on all eight mice, by 6.38 percentage points on average (paired 95% bootstrap interval 3.67 to 8.63, 10,000 resamples). Adding phase to magnitude gains 1.25 points (0.48 to 1.98), with slightly worse Brier. The Brier change versus revisions is −0.01012 (−0.02530 to +0.00825). The IQ model predicts 7.14% returns against 12.78% observed. In an exploratory replay, offset −1 yields 16.82% endpoint F1 but predicts 17.05% returns. These repeatedly used splits provide development evidence. Native bubble identities remain unknown.
+
+[Weights and validation](results/long_bridge/path_decoder.json) · [Offset controls](results/long_bridge/path_controls.json) · [Mouse-level comparisons](results/long_bridge/acoustic_path_summary.json)
+
+### 3. Can we isolate an individual bubble with a matrix probe?
+
+![Held-out receiver prediction, isolation controls and ideal row-column simulations](results/long_bridge/matrix_events.png)
+
+From the Resolve Stroke flow phantom use seven 144-frame windows at 4 kHz (starts 0, 2000, 4000, 8000, 12000, 16000, 18000). Select local maxima and fit on 128 virtual receivers. Predict the other 128 over 16-frame packets. Compare a planar source, a free elevation and a drifting point on a 0.6 mm grid with free complex amplitude per echo. Across 211 post-bolus candidates mean normalized errors are 0.803, 0.798 and 0.792. The 141 pre-bolus controls give about 1.01. These are dependent measurements in one clip.
+
+**Zero of 211** meet all four isolation requirements (+10 dB over baseline, dominant singular energy at least 80%, explained energy at least 25%, secondary residual projection at most 20% of the fit). Dominant energy peaks at 72.3%. With a controlled +6 dB injection into measured pre-bolus channels, 87/96 singles pass, as do 56/96 coherent pairs 1.2 mm apart and 0/96 separated pairs 2.4 mm apart with different phase slopes. Passing the screen cannot certify a single bubble. [Event and control data](results/long_bridge/matrix_events.json)
+
+In a separate [ideal row-column simulation](results/long_bridge/rca_pair.json), pair two orthogonal events on a 32 + 32 line array with 0.5 mm pitch and four groups per view. With zero inter-event amplitude correlation the covariance is block diagonal. Each block sees only an unordered projection, so exchanging the links has no effect on likelihood. Accuracy is 50%, rising to 66.50% at correlation 0.5 and 83.11% at 1. Assuming perfect coherence at zero correlation raises Brier from 0.250 to 0.355. The ideal line model omits edge and lens effects. A useful physical test would vary inter-event delay on a dilute phantom with independently measured 3D paths and a phase reference.
+
+### Reproduce the three studies
+
+Use the CPU setup below with h5py and hdf5plugin. Keep the external caches separate. The final command rebuilds figures from archived results, including the earlier revision benchmark.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_acoustic_paths.py
+python -m sbulm.elevation_paths ../flow-cache
+python -m sbulm.path_decoder ../mouse-cache
+python -m sbulm.path_controls ../mouse-cache
+python -m sbulm.matrix_events ../flow-cache
+python -m sbulm.measured_crossings ../flow-cache
+python -m sbulm.rca_pair ../flow-cache
+python -m sbulm.acoustic_path_figures
+```
+
+Derived measurements, injections and figures use CC BY 4.0 data from [Rauby et al., ULMShare](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare) and [Waelbroeck, Ferlay, Chavignon, Reberol and Hingot, Resolve Stroke](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/resolvestroke/phantom_flow). No raw acquisitions are included.
+
 ## How often should a track survive a missed echo?
 
 **The expected number of returns is much easier to recover than the correct identities.** We test this distinction with archived ULTRA-SR counts, controlled trajectories on measured ULMShare IQ and a new experiment on a matrix probe. The last experiment measures the effect of steering the receive focus away from a known tube axis. It gives an acoustic control for future tracking work.
