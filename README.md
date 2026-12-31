@@ -8,6 +8,86 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## How often should a track survive a missed echo?
+
+**The expected number of returns is much easier to recover than the correct identities.** We test this distinction with archived ULTRA-SR counts, controlled trajectories on measured ULMShare IQ and a new experiment on a matrix probe. The last experiment measures the effect of steering the receive focus away from a known tube axis. It gives an acoustic control for future tracking work.
+
+### Separate physical overlap and joint detection
+
+![Held-out match rates and absolute errors by movie](results/long_bridge/retention_law.png)
+
+Reuse the per-block reference counts in [path_objective.json](results/long_bridge/path_objective.json) and [exchange_bridge.json](results/long_bridge/exchange_bridge.json). For each of the four contiguous blocks per synthetic movie, learn on the other three. Use the same horizons (1, 8, 32 and 64) in training and evaluation. The films have informed development. Adjacent blocks can share identities.
+
+Model the expected number of labels common to both frames as a mixture of two exponential decays. The amplitudes absorb the population at enrollment. Given a common reference identity, model the chance of detecting it at both endpoints by a floor plus a decaying excess. Multiply these two curves and divide by the training density of source detections. The resulting probability refers to any observed counterpart for a randomly chosen detection, including false positives. This fit to aggregate moments cannot distinguish destruction from leaving the reference volume or recover an individual hidden history.
+
+| Lag 32 | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|
+| Observed match rate | 22.02% | 18.37% |
+| Earlier bridge forecast | 7.34% | 6.07% |
+| Separate overlap and detection | 21.57% | 18.38% |
+| Trained only on the other movie | 18.38% | 21.53% |
+| Mean absolute block error, earlier bridge | 14.68 points | 12.27 points |
+| Single decay fitted to matches | 1.94 points | 1.71 points |
+| Two decays with constant joint detection | 2.46 points | 1.55 points |
+| Two decays with lag-dependent detection | 1.29 points | 1.30 points |
+
+Only 24.76% and 58.80% of the reference pairs at lag 32 have detections at both ends. Rates in the table pool sources, while absolute errors give the four blocks equal weight. Unlike the earlier demonstration-only bridge, the new rate model has access to labelled blocks at the target horizons. The two refitted controls give a fairer comparison. This calculation leaves the old assignments unchanged.
+
+### Repeated revisions with a survival and observation model
+
+![Endpoint accuracy and paired changes in multiclass Brier on injections](results/long_bridge/latent_revisions.png)
+
+**Controlled task.** Superpose eight moving complex point responses with random births, lifetimes and bright/faint states on a measured 25 × 25 IQ patch. Estimate clutter, scales and the point response from a separate 48-frame prefix per recording. Sample 12 snapshots at four-frame spacing in the second half. Retain up to 12 local peaks per snapshot above four times the local scale. Assign reference labels one-to-one within 1.35 pixels for supervision and evaluation. Background peaks and overlaps make these labels imperfect. All native echoes remain unlabelled.
+
+**Generator.** Estimate transitions among live but missed, detected and permanently gone from 256 injection scenes on mice 10 and 11. After a detection, the fitted probability of a live miss is 0.371 and that of physical loss is 0.060 per snapshot. Sum over successive missed states to obtain first-return masses. Add their log to a logistic edge score learned from displacement, amplitude, phase and time lag. Sample whole path covers by Gumbel perturbations and partial bipartite assignment over gaps up to six snapshots. All accepted edges point forward. Each detection has at most one predecessor and successor. Conditioning on an anchor pair renormalizes the weights of draws linking the anchors, with an explicit error for zero support.
+
+**Calibration.** Build 24 coupled draws per setting with different continuation biases and noise scales. A single mixture weight vector applies to the whole cover at all horizons. Fit on 128 scenes on mouse 12 with the sum of multiclass identity Brier and binary return Brier. The calibrated version adds 100 times the squared difference between predicted and observed mean match rates, weighted by (horizon / 32)². A restricted generator permits one changed successor per path relative to the adjacent assignment, counting extensions as changes. Fit its mixture separately and also evaluate the same weights after imposing the cap. Evaluation uses unconditioned draws. The finite ensemble defines the distribution scored here.
+
+| 32-frame result, 576 scenes on nine recordings | Identity Brier ↓ | Predicted return | Endpoint F1 |
+|---|---:|---:|---:|
+| One change, refitted | 0.25868 | 0.98% | 0.14% |
+| One change, same weights as full model | 0.25655 | 0.49% | 0.09% |
+| Multiple changes, Brier losses only | 0.24642 | 3.76% | 1.97% |
+| Multiple changes with rate penalty | 0.24028 | 5.97% | 2.93% |
+
+Average both recordings of mouse 15 first, then give each of eight mice equal weight. The observed rate is 12.78%. Endpoint F1 uses expected sampled counts conditional on detections. The reduction in Brier over the refitted cap is positive on six mice, averaging 0.0184 (exploratory paired 95% mouse bootstrap interval 0.0092 to 0.0262). The penalty improves long-range Brier but worsens four-frame Brier from 0.26838 to 0.27197. These are development results, with the penalty and comparisons explored during the study.
+
+In the calibrated ensemble, 91.5% of predicted connections at 32 frames use multiple changes including extensions, averaging percentages across mice. Restricting to paths that actually replace at least two existing successors yields just 0.33 correct endpoints for 32.63 predicted in expectation across all recordings. **Repeated reassignment remains unreliable.** These injections provide different supervision and denominators from ULTRA-SR.
+
+### Test elevation on measured matrix channels
+
+![Direction of imposed offsets, discrimination with controlled apertures and the contribution of phase](results/long_bridge/matrix_offset.png)
+
+Use the [Resolve Stroke flow phantom](https://github.com/open-h/Open-H-RF/tree/main/datasets/resolvestroke/phantom_flow) with microbubbles in two tubes (4 and 2 mm), a 32 × 32 matrix and 256 virtual receive channels. Estimate each tube axis from the supplied mask. At 48 positions along each axis, move the **receive focus** in either direction along an elevation arc preserving slant range and lateral position. Remove the temporal mean over 144 frames, undo time-gain compensation and beamform the complex data on two equal receive groups. Compare elevation halves with azimuth halves and alternating rows.
+
+The imaginary part of the cross-product gives the direction of the offset over 144 frames. For offset detection, use nine packets of 16 frames. The complex score is summed squared difference of the two outputs divided by summed energy. It is invariant to common complex gain within the packet. The phase control uses one minus the cosine of the cross-product phase. The magnitude control replaces both signals with their absolute values in the complex score.
+
+| Imposed arc offset | Direction accuracy | Complex AUC | Phase AUC | Magnitude AUC |
+|---|---:|---:|---:|---:|
+| 0.6 mm | 92.2% | 0.606 | 0.667 | 0.503 |
+| 1.2 mm | 99.5% | 0.762 | 0.822 | 0.513 |
+| 2.4 mm | 100% | 0.953 | 0.961 | 0.547 |
+| 3.6 mm | 100% | 0.995 | 0.992 | 0.594 |
+
+Use frames starting at index 16,000 for per-tube 95th percentile thresholds on centred packets, then test at 18,000 in the same clip. Average metrics across the two tubes. At 2.4 mm the complex score detects 77.4% of offsets with 5.4% false alarms. Its AUC falls to 0.528 for an azimuth split and 0.488 before bolus arrival (index 0, elevation split). Nearby stations and windows share data. This validates sensitivity to a controlled focusing error in a flowing scatterer ensemble. A natural out-of-plane exit of an individual bubble remains unlabelled. A decisive follow-up would translate a target in elevation with calibrated position while independently varying echo strength.
+
+### Reproduce these experiments
+
+Use the CPU setup below plus h5py and hdf5plugin. Run from the repository root. The first and last analysis commands use the archived numerical results. Keep the two external cache directories separate. The acquisition commands fetch only required data ranges.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_retention_study.py
+python -m sbulm.retention_law
+python -m sbulm.latent_revisions ../mouse-cache
+python -m sbulm.matrix_offset ../flow-cache
+python -m sbulm.retention_figures
+```
+
+Derived analyses of [ULTRA-SR Synthetic Data, Lerendegui et al.](https://doi.org/10.5281/zenodo.7271766), [ULMShare, Rauby et al.](https://doi.org/10.1038/s41597-026-08523-2) and [Resolve Stroke, Waelbroeck, Ferlay, Chavignon, Reberol and Hingot](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/resolvestroke/phantom_flow), CC BY 4.0. The last two use Open-H-RF channel data. No raw recordings are redistributed.
+
+[Retention fits](results/long_bridge/retention_law.json) · [Generator and per-recording results](results/long_bridge/latent_revisions.json) · [Phantom controls](results/long_bridge/matrix_offset.json) · [Paired contrasts and transfer](results/long_bridge/retention_summary.json)
+
 ## Do additional associations improve long-range tracking?
 
 **New links help on one synthetic movie. Most of the improvement in probabilistic tracking comes from extending stopped tracks.** A second experiment checks which acoustic views can distinguish a fading echo from a bubble leaving the image plane. All previous benchmarks remain below.
