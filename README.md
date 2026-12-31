@@ -8,6 +8,86 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## What changes when we enforce exclusivity before sampling?
+
+In 576 controlled scenes, integrating the remaining detection choices cuts the error of estimated identity probabilities by a factor of 12 relative to repairing sampled conflicts. That result measures agreement with an exact, two-anchor model. For tracking performance against injected labels, learning a lifetime distribution helps. Adding phase has a less consistent effect.
+
+### 1. Exact bridge for two competing paths
+
+![Endpoint error against the exact two-source posterior at several sampling budgets](results/long_bridge/paired_paths.png)
+
+Use the archived IQ [path decoder](results/long_bridge/path_decoder.json) at zero offset. For each scene choose the pair of detections with the largest predicted number of future collisions among pairs starting in the same one of the first four snapshots. Each path has one of 33 velocities. A missing observation is class zero. Two tracks can miss together but cannot use the same positive class.
+
+For given velocities, let p and q be their predicted class probabilities at one time. The probability of a valid assignment is Z = 1 − Σⱼ₊ pⱼqⱼ, summing only over positive classes. Multiply the velocity probabilities by the product of Z over all future snapshots, then normalize over 33² velocity pairs. At a pinned endpoint use the probability of the specified valid pair in place of Z. Draw both paths from their joint distribution conditional on compatibility. This is exact conditioning for the specified discrete model. The experiment leaves endpoints free to test their probabilities. Enumeration tests also check fixed endpoints.
+
+| Squared error of the endpoint distribution, lag 32 | 8 draws | 32 | 128 | 256 |
+|---|---:|---:|---:|---:|
+| Discard one random claimant on conflict | 0.06958 | 0.02451 | 0.01396 | 0.01209 |
+| Draw compatible paths | 0.05584 | 0.01382 | 0.00356 | 0.00182 |
+| Also integrate endpoint choices | 0.03138 | 0.00749 | 0.00189 | 0.00100 |
+
+Errors sum over endpoint classes and average over the two anchors. The last line uses the conditional marginal for each sampled velocity pair (Rao–Blackwellization). Direct summation gives the reference. Draw counts are matched, wall times differ. This experiment conditions a conditional path model on an event, without fitting prescribed Schrödinger endpoint marginals. [Per-recording results](results/long_bridge/paired_paths.json)
+
+### 2. Joint lifetime and phase on eight-bubble injections
+
+![Long-range F1, identity Brier and recording-specific calibration effects](results/long_bridge/exclusive_lifetime.png)
+
+Use the same ULMShare backgrounds, injections, label assignment and animal split as the [previous generator](#can-relative-phase-rescue-complete-trajectories). Each of the first four snapshots defines a separate group of starting detections. Predict eight future snapshots for every anchor in that group. This yields 17,228 test anchors across nine recordings, with 576 scenes and eight mice. Average the two recordings of mouse 15 first. Each group shares a coherent multi-trajectory sample. Different starting snapshots do not share one global cover, so these numbers should be compared within this table.
+
+A neural network predicts a velocity mixture, a distribution over 0–8 future live snapshots, and detection probabilities conditional on being alive. The last lifetime bin includes right censoring. Unmatched seeds have zero reference lifetime. The IQ variant also learns a phase slope per velocity and a concentration per future time for a circular destination likelihood. Train with known injected lifetimes and detections, marginalizing velocity. Choose checkpoints by validation likelihood on mouse 12 separately for each model. Only peak observations enter inference.
+
+Condition the product of these path laws on exclusive use of future peaks. To update an anchor, free its old path, multiply each velocity and lifetime weight by the product of available probabilities up to that lifetime, then redraw the whole path including misses. This Gibbs update preserves the specified law. Use 12 sweeps from all misses, discard four and integrate conditional endpoint probabilities over the remaining sweeps. A second IQ chain gives 0.2251 versus 0.2242 Brier at lag 32. Finite runs need not have mixed.
+
+| Lag 32, mean across mice | Return probability | Endpoint F1 ↑ | Identity Brier ↓ |
+|---|---:|---:|---:|
+| Detection model without a lifetime | 12.60% | 11.86% | 0.2103 |
+| Lifetime and magnitude | 13.31% | 13.48% | 0.2091 |
+| Lifetime and IQ | 14.17% | 13.53% | 0.2242 |
+| IQ with prefix adjustment | 21.32% | 14.38% | 0.2386 |
+| Magnitude with spatial adjustment | 11.09% | 13.31% | 0.1957 |
+| IQ with spatial adjustment | 11.87% | 13.74% | 0.1980 |
+
+The observed return rate is 12.78%. F1 uses expected link counts. Lifetime improves F1 by 1.63 points over the detection control (paired mouse bootstrap 95% interval 0.84 to 2.22 points, 10,000 resamples). Its Brier change is inconclusive. Adding phase increases Brier by 0.0151 (0.0039 to 0.0307) before adjustment. The IQ model without exclusivity scores 14.50% F1 and 0.2337 Brier. Thus greater sampling fidelity does not guarantee a better decision metric.
+
+**Exploratory recalibration.** After seeing failures, generate 64 fresh labelled injections per recording. Adjust only the log weight of zero remaining lifetime within [−8, 8] by minimizing free-path Brier over all future times. In the temporal control use frames 0–47, which also set the clutter estimate. For spatial cross-fitting use the test time window but calibrate each half of the 8 × 8 tile grid on injections in the opposite half. Global preprocessing remains shared. Neither approach uses test identities. Both use simulated labels and the same injection prior. The latter is a within-recording experiment. For IQ the mean Brier change is −0.0262 (−0.0618 to +0.0016), concentrated in mice 15 and 19. Several fitted offsets hit the upper bound. Independent confirmation is needed.
+
+[Weights](results/long_bridge/lifetime_weights.json) · [All models](results/long_bridge/exclusive_lifetime.json) · [Prefix](results/long_bridge/prefix_lifetime.json) · [Spatial](results/long_bridge/spatial_lifetime.json) · [Paired estimates](results/long_bridge/exclusive_summary.json)
+
+### 3. Choose delays for a paired row-column acquisition
+
+![Measured coherence, phase transfer and differences between phantom tubes](results/long_bridge/rca_delays.png)
+
+Use two disjoint, spatially stratified groups of 128 virtual receivers on the Resolve Stroke matrix phantom. Focus on each of 96 tube stations and subtract the temporal mean within each 144-frame window. Compute the normalized complex inner product of the first group with the delayed second group. Check 250 µs spacing within each window and never cross the four-second acquisition gaps. Estimate phase per lag and station on windows starting at 4,000, 8,000 and 12,000. Test on 16,000 and 18,000. Controls use pre-bolus windows and deliberately mismatched contrast windows.
+
+| Delay | Median magnitude | Median real part | After phase correction | Unpaired magnitude |
+|---|---:|---:|---:|---:|
+| 0.25 ms | 0.857 | 0.736 | 0.853 | 0.165 |
+| 0.50 ms | 0.800 | 0.283 | 0.788 | 0.170 |
+| 1 ms | 0.549 | −0.039 | 0.500 | 0.147 |
+| 4 ms | 0.163 | −0.018 | 0.014 | 0.172 |
+
+At 0.5 ms the two tube medians for magnitude are 0.870 and 0.356. Phase transfer can recover a rotating coherent component, but fails at long delays. The stations are dependent and the two views share the same transmit geometry. These ensemble measurements motivate a test on actual RCA hardware with independent optical identities. They do not identify a single-bubble correlation parameter.
+
+[Phantom measurements](results/long_bridge/rca_delays.json) · [Proposed protocol](docs/rca_protocol.md) · [Randomized timing table](results/long_bridge/rca_pairs.csv)
+
+### Reproduce the path and delay studies
+
+Use the CPU setup, h5py and hdf5plugin. Keep the two caches separate. The first experiment reuses the frozen previous weights. The delay analysis reuses the archived tube centres. The last command needs only the archived results.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_exclusive_paths.py
+python -m sbulm.paired_paths ../mouse-cache
+python -m sbulm.lifetime_phase ../mouse-cache
+python -m sbulm.exclusive_lifetime ../mouse-cache
+python -m sbulm.prefix_lifetime ../mouse-cache
+python -m sbulm.spatial_lifetime ../mouse-cache
+python -m sbulm.rca_delays ../flow-cache
+python -m sbulm.exclusive_figures
+```
+
+Derived measurements and controlled injections use CC BY 4.0 data from [Rauby et al., ULMShare](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare) and [Waelbroeck, Ferlay, Chavignon, Reberol and Hingot, Resolve Stroke](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/resolvestroke/phantom_flow).
+
 ## Can relative phase rescue complete trajectories?
 
 The answer depends on what we measure. At a controlled crossing, simultaneous views help disambiguate two paths. With a single IQ movie, generating whole tracks improves long-range identity F1 on injected bubbles, but the return probabilities are still poorly calibrated. The unlabelled matrix acquisition provides a separate test of acoustic prediction.
