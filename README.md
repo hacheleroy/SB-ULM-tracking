@@ -8,6 +8,97 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## What improves the final identity probabilities?
+
+On controlled ULMShare injections, updating conflicting paths in pairs reduces sampling error at a fixed CPU budget. A second experiment changes the path distribution itself. At 32 bubbles its expected-count endpoint F1 increases from 14.03% to 20.72%. The hardest test is motion outside the training distribution.
+
+### 1. Local collective Gibbs on the archived path bank
+
+![Endpoint errors for four Gibbs kernels under two time limits and a fixed number of sweeps](results/long_bridge/local_pairs.png)
+
+**Same target.** Start from the [archived finite path laws](results/long_bridge/frontier_study.json), with eight path indices per bubble and a uniform law over collision-free index tuples. A zero destination can be shared. Use the original exact marginals only as training or evaluation targets. For each interacting pair count forbidden index pairs C, the largest number P of choices blocked by a single choice in either direction and the sum D of the two graph degrees. Greedily match disjoint pairs in descending order of positive scores
+
+    C + a P + b (D − 2) − c.
+
+Learn (a, b, c) by five rounds of cross-entropy search using 1 ms runs, averaging squared probability error across all snapshots and the endpoint with equal weights. Fit on mice 10–11 and select on mouse 12. The [recorded fit](results/long_bridge/local_pairs.json) chose (−0.097, −0.266, 5.977). The greedy control uses C alone. Both use only the fixed conflict graph, independent of the current sampled configuration.
+
+**Exact conditional update.** With the rest fixed, count allowed partners for each feasible first path. Draw a row proportional to its count and a uniform allowed partner. Each feasible pair has probability 1 divided by the total count. Accumulate both normalized row and column counts during the visit. Unpaired bubbles use single-site Gibbs. Randomize block order each sweep. Each conditional update leaves the target invariant and the all-miss option connects the state space. This argument concerns the kernel. Short, timed estimates can still have bias.
+
+| Mean endpoint squared probability error × 10⁶ | 16 at 1 ms | 16 at 4 ms | 32 at 1 ms | 32 at 4 ms |
+|---|---:|---:|---:|---:|
+| Previous single-site Gibbs | 42.64 | 9.05 | 152.64 | 36.59 |
+| Single-site, integrate during visit | 41.32 | 10.66 | 142.80 | 34.85 |
+| Greedy pairs | 18.16 | 4.40 | 80.94 | 19.57 |
+| Learned pairs | 16.29 | 4.28 | 82.38 | 19.83 |
+
+Compare eight randomized repeats on 36 held-out scenes per size. Charge graph setup, block selection, simulation and integration to the thread CPU clock, excluding common path construction and compilation. Count only complete sweeps. At 32 bubbles and 4 ms, learned selection uses 6.61 pairs per scene versus 11.97 greedy. Its endpoint error falls on all eight mice relative to the original Gibbs implementation. The paired difference in millionths is −14.89 (95% interval −20.69 to −9.93) versus original Gibbs and +0.74 (−1.08 to +2.69) versus greedy pairs. At 512 sweeps greedy pairs also have the lower mean error, 83.37 versus 94.17. Pair conditioning and integration help. The data do not establish an advantage for learning the matching rule.
+
+[Kernel](src/sbulm/local_pairs.cpp) · [Optimizer and benchmark](src/sbulm/local_pairs.py) · [All contrasts](results/long_bridge/expanded_summary.json)
+
+### 2. Generating trajectories for omitted identities
+
+![Endpoint F1, multiclass Brier score and correct probability on omitted identities](results/long_bridge/expanded_study.png)
+
+**Changed target.** Recreate the same 72 test scenes, noisy enrollment and peak matching. Train on 64 separate 16- or 32-bubble scenes from mice 10–11 (1,536 seeds), select by unweighted loss on 16 scenes from mouse 12 (384 seeds). Use eight future snapshots up to 32 native frames after enrollment. This is offline association using the entire IQ window. Injection identities are defined by one-to-one distance matching within 1.35 pixels. No native trajectories are labelled.
+
+A shared MLP scores each candidate velocity and emits eight detection logits. It sees nearest-peak distance, magnitude and relative phase, bilinearly sampled complex IQ magnitude and normalized lag-one complex products along the tube. A single velocity is shared across all eight steps. Each step chooses a miss or one of the three nearest peaks within 2.5 pixels with the existing spatial kernel. The new grid has 32 directions at two speeds plus a stationary atom. A control subsamples 16 directions per speed from the same trained network.
+
+Minimize the negative log likelihood of the eight labels divided by eight plus endpoint negative log likelihood, integrating out velocity in each term. Use a 10⁻⁷ spatial floor for training. In the weighted run, double the endpoint term for positive training matches missing from that seed's original eight sampled paths. This emphasizes difficult positives and changes the training objective. The omission flag and injection labels are never network inputs.
+
+Apply the [whole-path Gibbs correction](src/sbulm/refresh_paths.py) to the new law. For a candidate velocity, multiply its weight by the product of unoccupied class masses including misses, then sample the velocity and a feasible path conditionally. This targets the product of the learned path distributions conditioned on exclusion. Use two chains of 64 sweeps discarding 16 each, and integrate endpoint probabilities. Finite-chain convergence is unproven. The independent control can assign one peak to multiple bubbles.
+
+| 32 bubbles | Endpoint F1 ↑ | Brier ↓ | Mean correct mass on 189 omitted links ↑ | Correct marginal modes among 189 |
+|---|---:|---:|---:|---:|
+| Frozen decoder, 33 velocities | 14.03% | 0.5430 | 3.61% | 0 |
+| New network, 33 at inference | 19.04% | 0.4697 | 9.19% | 6 |
+| New network, 65 | 20.00% | 0.4521 | 10.29% | 6 |
+| Weighted training, 65 | 20.72% | 0.4465 | 11.93% | 9 |
+| Weighted, independent | 22.42% | 0.4501 | 15.21% | 18 |
+
+The 189 links are the 390 matched endpoints minus 201 present in the finite bank. The previous full decoder already covers them individually. The gain here concerns their probability. The frozen baseline uses fresh Gibbs seeds, explaining a small difference from the older 0.5421 Brier result. Marginal modes include the miss class and are scored per seed. They need not form one feasible assignment.
+
+F1 uses twice the total correct positive probability divided by predicted plus observed positive counts. Brier sums squared class errors including misses and averages over seeds. At 32 bubbles the weighted model gains 7.25 F1 points (95% interval 4.71 to 9.67) relative to the frozen decoder and 0.72 (0.45 to 1.03) relative to unweighted training. At 16 bubbles F1 increases from 21.92% to 31.51% relative to the frozen decoder. Compared with independent predictions at 32, enforcing exclusion reduces F1 by 1.84 points and the Brier change is inconclusive. These results motivate studying missed detections under crowding.
+
+[Training and simulator](src/sbulm/expanded_generator.py) · [Unweighted weights](results/long_bridge/expanded_net0.json) · [Weighted weights](results/long_bridge/expanded_net1.json) · [Per-scene scores](results/long_bridge/expanded_study.json)
+
+### 3. Density and turning motion outside training
+
+![Straight and curved injections with 32 or 48 bubbles and two equal-size geometry controls](results/long_bridge/turn_control.png)
+
+Hold the weighted network fixed. Use four different tiles (4–7) from each of the nine test recordings. Inject 32 or 48 bubbles over the same 21-pixel square. For each density and seed, reuse the background, central positions, velocities at snapshot 6, brightness process, phase and jitter when changing straight motion to constant turning at ±0.16 rad per snapshot. Alternate signs by bubble. Each cell has 36 scenes. Populations use separate draws. These are new scenes from the same eight test mice.
+
+**Exploratory geometry control.** After observing the loss under turning motion, evaluate two banks with 193 motion hypotheses each. One uses 96 directions at two speeds. The other uses 32 directions at two speeds with three angular rates (0 and ±0.12 rad per snapshot), anchored at enrollment. Both include one stationary atom. All bubbles see the same options, without the injected rate or sign as input. The cost is matched by hypothesis count only. The comparison also changes angular resolution and prior mass.
+
+| Density and motion | Frozen 33 | Weighted 65 | 193 straight | 193 including arcs |
+|---|---:|---:|---:|---:|
+| 32, straight | 13.48% | 18.32% | 18.50% | 14.11% |
+| 32, turning | 6.89% | 8.24% | 8.32% | 12.81% |
+| 48, straight | 8.99% | 10.48% | 10.47% | 8.70% |
+| 48, turning | 4.70% | 5.39% | 5.48% | 7.68% |
+
+Switching from 193 straight hypotheses to the mixed bank raises endpoint F1 on turns by 5.02 points at 32 bubbles (3.29 to 6.59) and 2.39 at 48 (1.54 to 3.28). On straight motion it costs 4.81 and 1.96 points, respectively. At 48 on turns only one of 299 omitted matches becomes the top class with arcs. The two most important limitations are low absolute recovery and the lack of an independently validated way to select curvature. A natural next test is to infer turn probabilities per trajectory and freeze the choice before opening new recordings.
+
+**Uncertainty and scope.** Tables average scenes except for pooled counts and probabilities on omitted links. Contrasts average paired differences within each mouse, counting both recordings of mouse 15 together, then weight the eight mice equally. Intervals are 95% percentile intervals from 10,000 mouse bootstrap draws. They describe variability across these backgrounds, with no adjustment for multiple comparisons or retraining. These are controlled persistent injections with known noisy enrollment. Physical survival and native identity tracking remain untested here.
+
+[Shift measurements](results/long_bridge/expanded_shift.json) · [Geometry control](results/long_bridge/turn_control.json) · [Code](src/sbulm/turn_control.py)
+
+### Reproduce the three studies
+
+From a checkout with the CPU and experimental dependencies, use Linux and g++ with C++17 for the timing study. The first benchmark needs only the archived reference file. The generation experiments require the ULMShare IQ cache and the earlier decoder. The training command refreshes both saved networks. Skip it to evaluate the archived weights. Timing and fitted timing coefficients depend on the host. The last command regenerates summaries and figures from archived measurements.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_expanded_paths.py
+python -m sbulm.local_pairs
+python -m sbulm.expanded_generator ../mouse-cache
+python -m sbulm.expanded_study ../mouse-cache
+python -m sbulm.expanded_study ../mouse-cache --shift
+python -m sbulm.turn_control ../mouse-cache
+python -m sbulm.expanded_figures
+```
+
+Derived injections use [Rauby et al., ULMShare](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare), CC BY 4.0. No raw IQ is redistributed.
+
 ## Can we follow 32 bubbles with local conflicts?
 
 Two separate questions matter. Can a sampler reproduce the probabilities of a given set of paths? Does that set contain enough of the correct links? On 32-bubble injections, learning the proposal roughly halves marginal error relative to adaptive pairwise selection at 4 ms. Gibbs is still faster per useful update in this benchmark. Only 201 of 390 matched endpoints occur among the proposed paths.
