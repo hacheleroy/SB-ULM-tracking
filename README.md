@@ -8,6 +8,86 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Can we follow 32 bubbles with local conflicts?
+
+Two separate questions matter. Can a sampler reproduce the probabilities of a given set of paths? Does that set contain enough of the correct links? On 32-bubble injections, learning the proposal roughly halves marginal error relative to adaptive pairwise selection at 4 ms. Gibbs is still faster per useful update in this benchmark. Only 201 of 390 matched endpoints occur among the proposed paths.
+
+### 1. A sparse reference for 16 and 32 bubbles
+
+![Exact inference completion, frontier sizes and F1 for the three path models](results/long_bridge/frontier_study.png)
+
+**Wide-field injections.** Use 36 test scenes per population across nine ULMShare recordings (mice 13–20, two recordings for mouse 15). In each 50 × 50 patch superpose the measured point response of every injected source with subpixel interpolation and complex gain. Sources move at 0.7–1.15 pixels per snapshot plus jitter. They persist through the sequence but fluctuate between bright and faint states. Sample 12 snapshots from frames 48–92 at stride four. Use squares of side 30 or 21 pixels for the distribution of nominal centres. The tighter condition induces more conflicts.
+
+Provide one noisy seed per injected bubble at snapshot 3 (0.28 pixel standard deviation) and predict eight future associations, up to 32 native frames later. Detect all local peaks above four times the local scale, removing the previous global cap of twelve. Endpoint labels come from one-to-one matching within 1.35 pixels. This tests association with known enrollment. No native bubble identities, births or deaths are inferred here.
+
+**Two explicit restrictions.** Reuse the trained [33-velocity IQ decoder](results/long_bridge/path_decoder.json) at zero continuation offset on the wider field. For each velocity and time, retain up to three peaks within 2.5 pixels. Transfer excluded Gaussian mass to misses (about 1.7 percentage points per time at 32 bubbles). Then draw seven complete paths per seed and add an all-miss option. Equal weights apply to the eight indices, including duplicate paths. This empirical law differs from both the full decoder and the earlier smaller-field experiments. A joint state chooses one path per seed and forbids sharing a positive peak at any time.
+
+**Exact calculation on this finite set.** Two partial assignments can be merged whenever they forbid the same choices for the remaining seeds. Store one bit mask per remaining seed and add the probability masses of identical states. A reverse pass gives all path marginals. Process seeds greedily to minimize the number of affected future seeds. This changes the runtime without cutting any edge of the finite conflict graph. The worst case is still exponential.
+
+| Test scenes per size | 16 bubbles | 32 bubbles |
+|---|---:|---:|
+| Random order, within 4,000 states per step | 34/36 | 1/36 |
+| Conflict order, within 4,000 | 36/36 | 31/36 |
+| Conflict order, within 30,000 | 36/36 | 36/36 |
+| Stress test, 12 fresh choices, within 4,000 | 35/36 | 12/36 |
+| Median peak states for eight choices | 14.5 | 808 |
+| Median Python contraction time, CPU ms | 0.67 | 19.40 |
+| Matched endpoint present in bank | 144/226 | 201/390 |
+
+The last column spans very different regimes. Median peak states grow from 196 to 1,782 between the wider and denser settings. The code also contracts each snapshot for one draw of the full velocity vector. This conditions on velocities. Exact integration over all 33³² velocity vectors is outside the benchmark.
+
+**Does greater support help?** As a separate control, redraw each seed's whole path from the local decoder given the others. Multiply each of 33 velocity masses by its available class mass at every time, normalize and integrate endpoint classes. Use two Gibbs chains, 64 sweeps each with 16 discarded. There is no mandatory all-miss atom in this law. This comparison changes both the support and its weighting. It is separate from the timed comparisons below.
+
+| Endpoint result, 32 bubbles | Expected-count F1 ↑ | Identity Brier ↓ |
+|---|---:|---:|
+| Independent finite choices, conflicts possible | 14.65% | 0.5871 |
+| Exact exclusive finite law | 13.00% | 0.5699 |
+| Regenerated exclusive paths | 14.03% | 0.5421 |
+
+All 390 matched endpoints occur within the expanded local candidate lists. Individual availability does not guarantee that every correct path can be recovered together. The paired change in Brier relative to the exclusive bank is −0.0306 (95% mouse bootstrap interval −0.0495 to −0.0110). F1 changes by +1.19 points (−0.11 to +2.64). Tables average scenes, while paired contrasts give each of eight mice equal weight. At 16 bubbles, regenerating paths changes F1 from 20.09% to 22.04%.
+
+[Exact references, candidate indices and coverage](results/long_bridge/frontier_study.json) · [Regeneration control](results/long_bridge/refresh_paths.json) · [Frontier algorithm](src/sbulm/frontier.py)
+
+### 2. Learn the proposal under a CPU budget
+
+![Squared endpoint error at 1 ms, 4 ms and 512 updates](results/long_bridge/timed_moves.png)
+
+Generate one joint configuration by visiting seeds in the conflict order. Remove occupied alternatives before drawing each path. Suppose a future seed has k choices still available and a proposed path blocks c of them. Set f = c/k. Sum the following term over future seeds to obtain a logit and clip the sum to [−20, 20].
+
+    log(1 − f) × [θ₀ + θ₁ f + θ₂ (1 − k/8)]
+
+The all-miss path always remains available. A static baseline counts all eight future choices before any previous exclusions. The adaptive pair baseline updates the free choices with coefficients (1, 0, 0). Both baselines operate on complete path conflicts here. The earlier velocity-pool benchmark has a different target. Since the new target is uniform over compatible path-index vectors, independent Metropolis–Hastings accepts with probability min(1, q(old)/q(new)). Compute q as the product of normalized sequential probabilities. Retain the previous state on rejection. This preserves the specified law at stationarity.
+
+**Optimization.** Use the cross-entropy method to fit the three proposal coefficients on 24 scenes from mice 10–11. Minimize the average of the eight-time marginal error and the final-time error at 1 ms. Each error sums squared probability differences over peak classes including misses, then averages over seeds. Use the exact finite reference. Select one of five checkpoints on 12 scenes from mouse 12. Endpoint ground truth is absent from the optimization. The fitted coefficients are approximately (0.991, −0.485, 0.422).
+
+**Held-out evaluation.** For each scene use eight repetitions with randomized method order. Compare full independent MH updates with random-order Gibbs sweeps over the same finite states. Average one-site conditional probabilities for all methods, including rejected states. Start MH from its first proposal and Gibbs from misses. Use the same thread CPU deadline for each method, counting only complete updates before it. The clock includes policy setup, sampling and conditional averaging. Detection, path construction, shared conflict ordering, compilation and final scoring are excluded. The separate 512-update control uses fresh seeds and the frozen coefficients. A sweep and a joint proposal have different costs.
+
+| 32 bubbles, mean squared endpoint error × 10⁶ ↓ | 1 ms | 4 ms | 512 updates |
+|---|---:|---:|---:|
+| Adaptive pairs + MH | 606 | 160 | 292 |
+| Learned proposal + MH | 324 | 80 | 136 |
+| Random-order Gibbs | 135 | 34 | 170 |
+
+At 4 ms the learned proposal lowers error relative to adaptive pairs in all eight mice (mouse-weighted change −80.5 × 10⁻⁶, paired 95% bootstrap interval −162.8 to −25.4 × 10⁻⁶). At 16 bubbles the corresponding interval includes zero. At 32 bubbles Gibbs completes about 2,322 sweeps versus 940 learned proposals in 4 ms. Gibbs wins at matched time. The numerical ranking reverses at fixed update count, where the difference is uncertain. These scores measure agreement with the finite reference, independently of the physical identity scores above.
+
+[Timed runs and learned coefficients](results/long_bridge/timed_moves.json) · [Fixed-update control](results/long_bridge/fixed_moves.json) · [Summaries and paired intervals](results/long_bridge/frontier_summary.json)
+
+### Reproduce the two scale studies
+
+Use the CPU setup, h5py and hdf5plugin for the wide-field injections. The timing kernel requires Linux thread CPU clocks and a C++17 compiler. Its training and throughput vary with the host. The archived references suffice to run the timed study. The fixed-update command reuses the coefficients in the current timed results. The final command rebuilds both figures from the archived measurements alone.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_frontier.py
+python -m sbulm.frontier_study ../mouse-cache
+python -m sbulm.timed_moves
+python -m sbulm.timed_moves --fixed
+python -m sbulm.refresh_paths ../mouse-cache
+python -m sbulm.frontier_figures
+```
+
+Derived injections and measurements use [Rauby et al., ULMShare](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare), CC BY 4.0. No raw IQ is included.
+
 ## Which parts of a larger bridge need learning?
 
 At eight starting detections, a simple pairwise calculation selects proposals about as well as our learned approximation and costs less. Direct calibration training improves some probability scores on injected trajectories, with a small loss in endpoint F1 for IQ. A pulsed row-column simulation separates motion between the two events from loss of coherence.
