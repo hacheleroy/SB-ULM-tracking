@@ -8,6 +8,101 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## How far does the motion model transfer?
+
+On controlled injections, fitting motion and detection together improves endpoint F1. On the two synthetic ULTRA-SR movies, the original physical tracker is substantially stronger. The transferred generator has a measurable limitation. Only **541 of 1,363** and **1,403 of 10,961** correct endpoint links are present in its local candidate lists. Even perfect ranking within those lists cannot catch the physical tracker.
+
+### 1. A continuous distribution of turn rates
+
+![F1 by motion type and the estimated probability of turning](results/long_bridge/rate_prior.png)
+
+**Setup.** Superpose 32 or 48 persistent trajectories on measured ULMShare IQ. Give each trajectory a noisy starting location at snapshot 3. Use the full 12-snapshot clip at stride four to estimate identity at snapshot 11. Match peaks to injected positions within 1.35 pixels by one-to-one assignment. Keep the 21-pixel centre square and the two-state brightness fluctuations of the earlier [motion study](#3-density-and-turning-motion-outside-training).
+
+Fit on mice 10–11 (2,560 seeds) and select checkpoints on mouse 12 (640). Each training trajectory independently moves straight with probability 0.5 or has a signed angular rate drawn uniformly over ±0.20 rad per snapshot. Test on nine recordings from eight different mice using tiles 8–11. Compare straight motion, alternating turns at ±0.16 rad per snapshot, and randomly mixed motion. Within each population and tile, the three cases share central positions, initial random draws, background, illumination and jitter. Each cell has 36 scenes, for 216 scenes in all.
+
+**Distribution.** The conditional prior has a point mass at zero and seven normalized triangular densities with knots from −0.21 to +0.21 rad per snapshot, 0.07 apart. An MLP trained by angular-rate log likelihood uses summaries of the frozen IQ decoder along arcs and the number of nearby seeds. Its weights depend on the whole observed clip. This is a conditional mixture of trajectory experts. For association, approximate the continuous part by trapezoidal quadrature at the knots. Normalize 33 velocity probabilities within each rate. The fixed mixture puts half its mass at zero and half in a uniform density. All methods use the same velocity grid.
+
+| Motion and population | Straight model | Fixed mixture | Adaptive mixture | Joint fit below |
+|---|---:|---:|---:|---:|
+| Straight, 32 | 17.15% | 13.80% | 15.05% | 17.29% |
+| Turning, 32 | 8.27% | 8.51% | 9.80% | 11.43% |
+| Mixed, 32 | 14.25% | 12.17% | 13.45% | 15.81% |
+| Straight, 48 | 10.25% | 8.38% | 9.05% | 10.32% |
+| Turning, 48 | 5.61% | 5.97% | 6.53% | 7.54% |
+| Mixed, 48 | 8.03% | 6.97% | 7.62% | 8.63% |
+
+The table gives scene means of expected-count endpoint F1. Adaptation beats the fixed mixture in every cell but still loses to straight motion on mixed scenes. The binary Brier score for turning versus straight is 0.2480 at 32 and 0.2515 at 48 on mixed scenes. A constant probability of one half scores 0.25. The model has yet to demonstrate reliable recognition of individual turns.
+
+[Density and simulation](src/sbulm/rate_prior.py) · [Prior weights](results/long_bridge/rate_prior.json) · [Measurements](results/long_bridge/rate_study.json)
+
+### 2. Fitting motion and detection under exclusion
+
+![Ablations on mixed injections. Dashed lines show matched counts](results/long_bridge/crowd_fit.png)
+
+Adjust the motion log weights and the eight detection logits with eight trainable coefficients using local crowding, path scores and spatial coverage. Training uses a conditional likelihood per trajectory. With the other reference trajectories fixed, for each velocity multiply its mass by the product over frames of one minus the mass blocked by other identities. Sum over velocities for the normalizer. The numerator sums the likelihood of the labelled path over velocities, flooring off-support label probabilities at 10⁻⁹ for training. This is a smoothed pseudolikelihood objective. The separate fit drops blocking during training. Both fits apply exclusion at inference with no reference information. The peak detector itself stays fixed.
+
+Use two whole-path Gibbs chains of 64 sweeps with the first 16 discarded. Integrate conditional endpoint probabilities. The sampler uses exact conditional steps for the discretized model. Short chains can retain bias. Expected-count F1 is twice the sum of the probabilities assigned to true positive links divided by expected plus observed positive counts. Multiclass Brier includes the miss class.
+
+| Mixed scenes | F1, 32 | F1, 48 | Brier, 32 | Brier, 48 |
+|---|---:|---:|---:|---:|
+| Adaptive before fitting | 13.45% | 7.62% | 0.4578 | 0.4132 |
+| Separate fit | 11.19% | 6.05% | 0.4565 | 0.4133 |
+| Motion correction alone | 15.81% | 8.72% | 0.4541 | 0.4137 |
+| Detection correction alone | 13.46% | 7.39% | 0.4571 | 0.4196 |
+| Both corrections | 15.81% | 8.63% | 0.4533 | 0.4193 |
+
+Relative to the adaptive model, paired F1 gains for the joint fit are 2.60 points at 32 (95% interval 1.64 to 3.71) and 1.04 at 48 (0.56 to 1.53). Paired contrasts weight mice equally, grouping both recordings from mouse 15, with 10,000 bootstrap draws. Intervals describe variation across these backgrounds. No adjustment is made for multiple comparisons.
+
+**Which part helps?** Switch off one set of fitted coefficients at a time without refitting. Motion accounts for nearly all of the F1 gain. At 48, detection adjustment increases mean predicted count from 11.56 to 13.96 for 11.92 matched endpoints. It raises recall from 8.46% to 9.16% while worsening mean Brier. The joint fit should not be interpreted as a general calibration improvement.
+
+[Objective](src/sbulm/crowd_fit.py) · [Coefficients](results/long_bridge/crowd_fit.json) · [Joint and independent scores](results/long_bridge/crowd_study.json) · [Ablations](results/long_bridge/crowd_parts.json)
+
+### 3. ULTRA-SR identities and a native IQ control
+
+![Soft and decoded endpoint F1 on ULTRA-SR and held-out peak proximity in ULMShare](results/long_bridge/rate_transfer.png)
+
+**ULTRA-SR.** Use 41 disjoint windows of 12 frames per 500-frame synthetic challenge movie, discarding the last eight frames. Match detections at offsets 3 and 11 to the supplied identities. All detected anchors enter scoring, including false positives. The generator receives magnitude images with phase channels zeroed, detector-standardized amplitudes and distances in half-matching-radius units. Reuse the published demo-tuned detector and the existing physical stitching parameters. The generator weights are frozen. The challenge movies have informed earlier development. Independent simulator IDs do not make this a blind challenge submission.
+
+| Endpoint identity at lag 8 | 2.84 MHz | 7.24 MHz |
+|---|---:|---:|
+| Anchors / true links | 3,510 / 1,363 | 30,320 / 10,961 |
+| Straight, soft F1 | 26.58% | 9.59% |
+| Adaptive, soft F1 | 25.83% | 9.08% |
+| Joint, soft F1 | 29.10% | 9.20% |
+| Straight, hard F1 | 27.03% | 11.84% |
+| Adaptive, hard F1 | 26.43% | 11.78% |
+| Joint, hard F1 | 32.34% | 12.89% |
+| Distance assignment, hard F1 | 30.53% | 5.49% |
+| Physical stitching, hard F1 | **65.40%** | **42.04%** |
+
+Pool counts over windows. Hard generator decisions maximize summed endpoint class probability with exclusive positive peaks and private misses. The distance control assigns endpoints with a miss cost of four matching radii. The physical tracker links adjacent detections using velocity and stitches gaps. Its demo calibration gives it domain information absent from the transferred generator. These scores use different windows and denominators from earlier long-horizon tables.
+
+**An upper bound on the current model.** Count each matched endpoint that appears among the three nearest peaks within 2.5 model units of any terminal hypothesis. Even allowing incompatible paths, at most C correct links can be output if C of T true links are available. Predicting only those C gives an upper bound of 2C/(T+C). The resulting limits are 56.83% and 22.69%. Physical stitching already exceeds both. Of the 947 and 3,963 correct physical links, respectively 521 and 3,024 are missing from the generator's support. The next experiment should include physically propagated proposals and measure this coverage before fitting a new ranking rule.
+
+**Native ULMShare.** Use no injected signal. Fit clutter and scales on frames 0–47. From 12 observations at frames 48–81 (stride three), extrapolate sampled motion to frame 84 without observing it. Enroll interior peaks at the fourth snapshot. Across 117 nonempty tiles, 1,586 seeds and eight mice, measure predicted mass within 1.35 pixels of any held-out peak. Average seeds within mice, then mice equally. The joint model scores 34.86%, time shuffling with fixed enrollment 35.50% and stationary extrapolation 36.27%. The joint minus shuffled contrast is −0.64 points (−1.81 to +0.53). This proximity test has no identity labels. It provides no evidence of useful temporal transfer.
+
+[ULTRA-SR windows](results/long_bridge/rate_ultra.json) · [Physical baseline and coverage](results/long_bridge/rate_physical.json) · [Native forecasts](results/long_bridge/rate_native.json) · [Summary and uncertainty](results/long_bridge/rate_summary.json)
+
+### Reproduce the transfer experiments
+
+Use the existing CPU and experimental dependencies, FFmpeg and g++ with C++17. Place the extracted ULTRA-SR archives under ../ultra so that challenge_data contains simu1 and simu2. Existing detector settings and stitching weights are included in the repository. Skip fitting commands to use the archived models. Only the final command is needed to rebuild the figures from archived measurements.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_rate_transfer.py
+python -m sbulm.rate_prior ../mouse-cache
+python -m sbulm.rate_study ../mouse-cache 1
+python -m sbulm.crowd_fit ../mouse-cache
+python -m sbulm.rate_study ../mouse-cache 2
+python -m sbulm.rate_study ../mouse-cache 3
+python -m sbulm.rate_transfer ../ultra
+python -m sbulm.rate_physical ../ultra
+python -m sbulm.rate_native ../mouse-cache
+python -m sbulm.rate_figures
+```
+
+Derived analyses of [Lerendegui et al., ULTRA-SR Synthetic Data, v1.0.0](https://doi.org/10.5281/zenodo.7271766) and [Rauby et al., ULMShare](https://doi.org/10.1038/s41597-026-08523-2) via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare), CC BY 4.0. No raw movies or IQ are redistributed.
+
 ## What improves the final identity probabilities?
 
 On controlled ULMShare injections, updating conflicting paths in pairs reduces sampling error at a fixed CPU budget. A second experiment changes the path distribution itself. At 32 bubbles its expected-count endpoint F1 increases from 14.03% to 20.72%. The hardest test is motion outside the training distribution.
