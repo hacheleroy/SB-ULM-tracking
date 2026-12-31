@@ -8,6 +8,90 @@ This project assigns a probability to each way of connecting the dots. That help
 
 [Lookahead benchmark](#which-crossings-deserve-a-second-frame) · [Run the short demo](demo.ipynb)
 
+## Which parts of a larger bridge need learning?
+
+At eight starting detections, a simple pairwise calculation selects proposals about as well as our learned approximation and costs less. Direct calibration training improves some probability scores on injected trajectories, with a small loss in endpoint F1 for IQ. A pulsed row-column simulation separates motion between the two events from loss of coherence.
+
+### 1. Correcting multi-trajectory proposals
+
+![Acceptance and CPU time in the 33-velocity model and error in the two-velocity check](results/long_bridge/collective_check.png)
+
+Start from the [two-path model](#1-exact-bridge-for-two-competing-paths). Given one velocity per anchor, each snapshot has categorical weights over peaks and a shared miss class. Compute its probability of being collision-free by dynamic programming. When adding a peak, leave it unused or assign it to one previously unassigned anchor. Track subsets of anchors and multiply in miss probabilities for those still unassigned at the end. This costs O(peaks × n × 2ⁿ) per frame. Reverse the recursion to sample compatible paths or obtain all endpoint marginals. Fixed endpoints are supported by zeroing incompatible weights without renormalizing. They are left free in the benchmark.
+
+**Correction.** Draw K independent velocity vectors from the decoder. Select index j with probability proportional to a positive estimate A of the joint normalizer Z, the product of the snapshot probabilities. The independent Metropolis–Hastings weight on this augmented state is
+
+    W = Z(v_j) × mean(A(v_1), …, A(v_K)) / A(v_j).
+
+Use the ratio of successive weights, retaining the previous state on rejection. Multiplying proposal mass by W cancels the selection probability, leaving the product of the K decoder laws times Z(v_j)/K. The selected marginal therefore has the desired invariant distribution. Finite runs can still be biased. A pool of one recovers direct MH.
+
+The pairwise method multiplies pair compatibility probabilities and caches tables over velocity pairs. The learned alternative fits ridge regression to exact log normalizers on mice 10–11 using eight permutation-invariant features including pair and triple overlaps. Both use K = 12. Per group we evaluate 128 proposals, discard eight states and integrate endpoint choices. Use the busiest of the first four snapshots, its n strongest peaks and eight future snapshots. Each size uses four eligible scenes in each of nine ULMShare recordings. These are detected anchors, potentially including clutter. The 36 groups per size are not independent animals.
+
+| Eight anchors | Acceptance, 33 velocities | CPU ms per chain | Squared error, two velocities |
+|---|---:|---:|---:|
+| Direct MH | 53.9% | 56.6 | 0.01322 |
+| Pairwise selection + MH | 82.0% | 58.7 | 0.00368 |
+| Learned selection + MH | 81.6% | 85.8 | 0.00378 |
+
+For the exact error check only, keep the highest-weight velocity and a competitor maximizing decoder weight times squared distance between class distributions. Give each probability one half and enumerate all 2ⁿ combinations. Report the sum of squared endpoint probability errors at lag 32 averaged over seeds and groups. The full model uses 33 velocities per anchor. Its timing includes proposal selection, exact compatibility, MH and endpoint integration after decoding. The methods use the same number of exact evaluations, with different CPU times. The current learned implementation recomputes higher-order features. The small difference between pool errors is descriptive.
+
+[Sampler](src/sbulm/collective_law.py) · [Per-group measurements and learned coefficients](results/long_bridge/collective_check.json)
+
+### 2. Training the distribution for calibration
+
+![Training with known competitors, assessed with hidden associations at inference](results/long_bridge/path_calibration.png)
+
+Start from the [lifetime networks](results/long_bridge/lifetime_weights.json). During conditional training, remove peaks occupied by other labelled trajectories, then integrate velocity and duration under the resulting exclusive conditional. Compare six epochs of conditional path likelihood with a loss combining multiclass Brier, twice the squared return calibration residual averaged over five soft bins, and 0.04 times path negative log likelihood. Horizon weights rise linearly from one to three. Stop gradients through bin membership. Select checkpoints with the same validation score for both objectives. An exploratory control repeats both fits without reserving competitors during training and validation.
+
+At inference, all variants use the previous 12-sweep Gibbs procedure with no reference associations. Use the same mice 10–11 for fitting, 12 for selection and 13–20 for evaluation. The 576 scenes contain 17,228 anchors on nine measured backgrounds with **injected** identities. Compute expected-count F1, multiclass identity Brier and return expected calibration error (ECE, ten fixed bins) by recording, then average by mouse. ECE is an absolute probability gap, distinct from the identity score.
+
+| Training at lag 32 | Predicted return | F1 ↑ | Identity Brier ↓ | Return ECE ↓ |
+|---|---:|---:|---:|---:|
+| Magnitude, likelihood | 16.88% | 14.78% | 0.2156 | 6.27% |
+| Magnitude, calibrated loss | 17.74% | 14.76% | 0.2136 | 6.52% |
+| IQ, likelihood | 18.71% | 15.32% | 0.2323 | 8.46% |
+| IQ, calibrated loss | 17.13% | 14.67% | 0.2227 | 7.77% |
+| No reserved competitors, magnitude, likelihood | 14.14% | 13.36% | 0.2104 | 6.43% |
+| No reserved competitors, magnitude, calibrated loss | 14.89% | 13.26% | 0.2086 | 6.38% |
+| No reserved competitors, IQ, likelihood | 15.97% | 14.15% | 0.2257 | 8.18% |
+| No reserved competitors, IQ, calibrated loss | 15.06% | 13.88% | 0.2192 | 7.77% |
+
+The actual return rate is 12.78%. For conditional IQ training the paired change in Brier is −0.0096 (mouse bootstrap 95% interval −0.0216 to +0.0004) and F1 falls 0.66 points. For magnitude without reserved competitors the Brier change is −0.00186 (−0.00320 to −0.00072). Neither experiment establishes a clear reduction in return ECE. The earlier spatially adjusted magnitude result (0.1957 Brier) remains better with access to extra calibration injections on the target acquisition. Repeated development on this split limits generalization claims.
+
+[Conditional weights](results/long_bridge/calibration_weights.json) · [Measurements](results/long_bridge/path_calibration.json) · [Control weights](results/long_bridge/free_weights.json) · [Control measurements](results/long_bridge/free_training.json) · [Paired contrasts](results/long_bridge/collective_summary.json)
+
+### 3. Pulsed RCA with motion between transmissions
+
+![One simulated echo and the routing Brier for two assumed coherence times](results/long_bridge/rca_pulse.png)
+
+Simulate the [planned pairs](docs/rca_protocol.md) with finite row and column apertures. A 32 + 32 array has 0.5 mm pitch, 90% active strip width and a 2 mm taper at each end of its 16 mm lines. Integrate the scalar Fresnel kernel over both axes, focus the transmit dimension at 78 mm and retain each orthogonal receive channel. Use cascaded Gaussian transmit and receive responses with 60% combined half-amplitude bandwidth at 2.03125 MHz. The 41 frequency bins span ±1 MHz and give a 20 µs complex baseband window. Panel A shows the channel norm of one noiseless response at 40 mm/s with a 1 ms delay. Doubling quadrature density changes this example's response tensor by 0.013% in relative norm.
+
+Two sources cross or reverse at 25 mm/s lateral speed, with 1.2 or 2.4 mm elevation separation. Both share axial velocity 0, 15 or 40 mm/s. Simulate both firing orders and six delays over 13 pairs spaced 20 ms apart. Within each pair, source gains have correlation exp(−delay / τ). They are independent between pairs. The assumed τ values of 1 and 8 ms are sensitivity scenarios. The earlier matrix data do not determine the single-bubble RCA coherence time.
+
+Integrate circular Gaussian gains analytically under each routing hypothesis with equal priors. The channel noise has unit variance and gain variance is five for unit-norm on-axis steering. Generate common projected noise for all likelihoods using their joint Gram matrix. There are 144 settings and 256 balanced trials per setting, totalling 36,864 simulations. Motion known uses the true velocity, pulse and coherence. The frozen model retains motion between pairs while ignoring it inside each pair.
+
+| At 4 ms | Correct routing, motion known | Brier, motion known | Frozen | Axial error +5 mm/s inside pair | Assumed perfect coherence |
+|---|---:|---:|---:|---:|---:|
+| τ = 1 ms | 51.5% | 0.2498 | 0.2499 | 0.2498 | 0.3707 |
+| τ = 8 ms | 78.2% | 0.1461 | 0.2944 | 0.1528 | 0.1549 |
+
+At short coherence time and 4 ms delay, a probability of one half is competitive. With long memory, compensating motion matters more. Keep the short-delay arm and the 4 ms control in the planned study. The known trajectories and matched propagation assumptions give an oracle comparison. Hardware responses, true bubble dynamics, clutter, multiple scattering and independent optical labels remain unvalidated. For finite line-element and edge-wave context see [Rasmussen et al., IEEE TUFFC 62, 947–958 (2015)](https://doi.org/10.1109/TUFFC.2014.006531).
+
+[Simulator](src/sbulm/rca_pulse.py) · [Results and example complex return](results/long_bridge/rca_pulse.json)
+
+### Reproduce the multi-anchor studies
+
+Use the CPU setup with h5py and hdf5plugin for the [Rauby et al. ULMShare](https://doi.org/10.1038/s41597-026-08523-2) recordings via [Open-H-RF](https://huggingface.co/datasets/nvidia/Open-H-RF/tree/main/ulmshare), CC BY 4.0. The first two studies use derived injections on those backgrounds. The RCA experiment is fully simulated. The final command rebuilds the plots from archived results.
+
+```bash
+export PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m unittest discover -s tests -p test_collective_pulse.py
+python -m sbulm.collective_check ../mouse-cache
+python -m sbulm.path_calibration ../mouse-cache
+python -m sbulm.path_calibration ../mouse-cache --free
+python -m sbulm.rca_pulse
+python -m sbulm.collective_figures
+```
+
 ## What changes when we enforce exclusivity before sampling?
 
 In 576 controlled scenes, integrating the remaining detection choices cuts the error of estimated identity probabilities by a factor of 12 relative to repairing sampled conflicts. That result measures agreement with an exact, two-anchor model. For tracking performance against injected labels, learning a lifetime distribution helps. Adding phase has a less consistent effect.
